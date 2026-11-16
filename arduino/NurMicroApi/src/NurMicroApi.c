@@ -1802,6 +1802,22 @@ int NURAPICONV NurApiGetMode(struct NUR_API_HANDLE *hNurApi, char *mode)
 	return error;
 }
 
+int NURAPICONV NurApiTestSetErrResp(struct NUR_API_HANDLE* hNurApi, uint8_t cmd, uint8_t resp)
+{
+	int error;
+	uint16_t payloadLen = 0;
+	uint8_t* payloadBuffer = TxPayloadDataPtr;
+
+	if (resp == NUR_NO_ERROR)
+		return NUR_ERROR_INVALID_PARAMETER;
+
+	PacketByte(payloadBuffer, cmd, &payloadLen);
+	PacketByte(payloadBuffer, resp, &payloadLen);
+
+	error = NurApiXchPacket(hNurApi, NUR_CMD_SIMULATE_ERR_RESP, payloadLen, DEF_TIMEOUT);
+	return error;
+}
+
 static const uint32_t crc32Table[256] = {
 	0x00000000, 0x77073096, 0xee0e612c, 0x990951ba,
 	0x076dc419, 0x706af48f, 0xe963a535, 0x9e6495a3,

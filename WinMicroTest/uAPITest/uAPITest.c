@@ -1667,6 +1667,33 @@ static void show_block_permalock_menu()
 	}
 }
 
+static void handle_test_cmd_simulate_response()
+{
+	int error = NurApiTestSetErrResp(hApi, NUR_CMD_SCANSINGLE, NUR_ERROR_RESP_AIR);
+	if (error == NUR_SUCCESS)
+	{
+		printf("NurApiTestSetErrResp Success\n");
+		error = NurApiScanSingle(hApi, 2000);
+		if (error == NUR_ERROR_RESP_AIR)
+		{
+			printf("NurApiScanSingle Expected error response received %d\n", error);
+			/* second call should be success */
+			error = NurApiScanSingle(hApi, 2000);
+			if (error != NUR_SUCCESS)
+			{
+				printf("NurApiScanSingle 2nd Call failed error = %d\n", error);
+			}
+		}
+		else
+		{
+			printf("NurApiScanSingle Expected error response incorrect error = %d\n", error);
+		}
+	}
+	else
+		printf("NurApiTestSetErrResp command error = %d\n", error);
+	wait_key();
+}
+
 static void options()
 {
 	if (gConnected)
@@ -1705,6 +1732,7 @@ static void options()
 		printf("[z]\tGet device capabilities\n");
 		printf("[x]\tGet diagnostics report\n");
 		printf("[g]\tGet gen2x config\n");
+		printf("[y]\tTest Simulate Error Response\n");
 
 	} else {
 		printf("[1]\tConnect\n");
@@ -1755,6 +1783,7 @@ static int32_t do_command()
 	case 'z': handle_get_device_caps(); break;
 	case 'x': handle_get_diag_report(); break;
 	case 'g': handle_gen2x(); break;
+	case 'y': handle_test_cmd_simulate_response(); break;
 
 	default: break;
 	}

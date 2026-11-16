@@ -1140,6 +1140,8 @@ int NURAPICONV NurApiGetMode(struct NUR_API_HANDLE *hNurApi, char *mode);
 int NURAPICONV NurApiModuleRestart(struct NUR_API_HANDLE *hNurApi);
 int NURAPICONV NurApiEnterBoot(struct NUR_API_HANDLE *hNurApi);
 
+int NURAPICONV NurApiTestSetErrResp(struct NUR_API_HANDLE* hNurApi, uint8_t cmd, uint8_t resp);
+
 #define NUR_APP_FIRST_PAGE ((64L * 1024L) / NUR_FLASH_PAGE_SIZE)
 #define NUR_BL_FIRST_PAGE (0)
 
