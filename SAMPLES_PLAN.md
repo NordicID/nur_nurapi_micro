@@ -47,13 +47,13 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [x] **P0.2** Commit this plan file.
 
 ## Phase 1 - Build infrastructure
-- [ ] **P1.1** Add root `CMakeLists.txt` (CMake >= 3.20, C99): static library target `nurmicroapi` from `source/`,
+- [x] **P1.1** Add root `CMakeLists.txt` (CMake >= 3.20, C99): static library target `nurmicroapi` from `source/`,
   public include dir `source/`, options `NUR_BUILD_EXAMPLES` (ON) and `NUR_BUILD_TOOLS` (ON).
-- [ ] **P1.2** Add `examples/common/nur_sample_config.h` (enables `HAVE_ERROR_MESSAGES`, keeps other defaults) and apply
+- [x] **P1.2** Add `examples/common/nur_sample_config.h` (enables `HAVE_ERROR_MESSAGES`, keeps other defaults) and apply
   `NUR_INCLUDE_CONFIG` to `nurmicroapi` and everything linking it.
-- [ ] **P1.3** Warnings: `-Wall -Wextra` (gcc/clang), `/W4` (MSVC) for examples and tools; `-Werror`/`/WX` for
+- [x] **P1.3** Warnings: `-Wall -Wextra` (gcc/clang), `/W4` (MSVC) for examples and tools; `-Werror`/`/WX` for
   examples and tools only (not the library yet).
-- [ ] **P1.4** Add `build/` to `.gitignore` if not already covered.
+- [x] **P1.4** Add `build/` to `.gitignore` if not already covered.
 
 **Done when:** `cmake -S . -B build && cmake --build build` builds the library on Linux and Windows.
 
