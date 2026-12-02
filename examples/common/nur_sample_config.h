@@ -13,7 +13,7 @@
 */
 
 /*
-	NurMicroApi build configuration for the host samples and tools.
+	NurMicroApi build configuration for the host samples.
 
 	Selected via NUR_INCLUDE_CONFIG (see the root CMakeLists.txt). Everything not set here keeps
 	the defaults from NurApiConfig.h / NurMicroApi.h.
