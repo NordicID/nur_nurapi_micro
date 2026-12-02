@@ -63,18 +63,43 @@ jobs:
       - name: Size
         run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
 
-  winmicrotest-mingw:
-    name: WinMicroTest (MinGW cross)
+  # Root CMake build: library + samples (samples build with -Werror).
+  examples:
+    name: Samples (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64 gcc
+            cc: gcc
+            artifact: examples-linux-x86_64
+          - name: linux-x86_64 clang
+            cc: clang
+          - name: win64 MinGW-w64
+            packages: gcc-mingw-w64-x86-64
+            cmake: -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
+            artifact: examples-win64
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+        if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc || 'cc' }} # the MinGW toolchain file sets its own compiler
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
       - name: Build
-        working-directory: WinMicroTest
-        run: bash build-x86_64-w64-mingw32-gcc.sh
+        run: cmake --build build
+      - name: Smoke test
+        if: matrix.cc
+        # No reader in CI: check that the programs run and validate their arguments.
+        run: |
+          for exe in build/examples/example_*; do "$exe" --help > /dev/null; done
+          if build/examples/example_connect --port /dev/nonexistent; then exit 1; fi
       - uses: actions/upload-artifact@v4
+        if: matrix.artifact
         with:
-          name: uAPITest-win64-mingw
-          path: WinMicroTest/build/uAPITest.exe
+          name: ${{ matrix.artifact }}
+          path: build/examples/example_*
           if-no-files-found: error

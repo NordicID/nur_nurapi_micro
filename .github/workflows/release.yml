@@ -40,19 +40,37 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: uAPITest-win64-mingw
-          path: dist/uAPITest
+          name: examples-win64
+          path: dist/examples-win64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: examples-linux-x86_64
+          path: dist/examples-linux-x86_64
 
       - name: Package
         run: |
-          name="nur_nurapi_micro-$VERSION"
-          mkdir -p "dist/$name"
-          cp -r source LICENSE README.md CHANGELOG.md "dist/$name/"
+          src="nur_nurapi_micro-$VERSION"
+          win="nur_nurapi_micro-examples-$VERSION-win64"
+          linux="nur_nurapi_micro-examples-$VERSION-linux-x86_64"
           cd dist
-          zip -qr "$name.zip" "$name"
-          tar -czf "$name.tar.gz" "$name"
-          (cd uAPITest && zip -q "../uAPITest-win64-$VERSION.zip" uAPITest.exe)
-          sha256sum "$name.zip" "$name.tar.gz" "uAPITest-win64-$VERSION.zip" > SHA256SUMS
+
+          # Sources: library, samples, MCU template and build files
+          mkdir "$src"
+          (cd .. && cp -r source examples cmake scripts CMakeLists.txt LICENSE README.md CHANGELOG.md "dist/$src/")
+          zip -qr "$src.zip" "$src"
+          tar -czf "$src.tar.gz" "$src"
+
+          # Sample binaries (artifacts lose the executable bit)
+          mv examples-win64 "$win"
+          cp ../LICENSE "$win/"
+          zip -qr "$win.zip" "$win"
+          mv examples-linux-x86_64 "$linux"
+          chmod +x "$linux"/example_*
+          cp ../LICENSE "$linux/"
+          tar -czf "$linux.tar.gz" "$linux"
+
+          sha256sum "$src.zip" "$src.tar.gz" "$win.zip" "$linux.tar.gz" > SHA256SUMS
 
       - name: Create GitHub release
         env:
