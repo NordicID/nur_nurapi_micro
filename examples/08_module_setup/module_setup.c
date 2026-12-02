@@ -21,6 +21,8 @@
  *          touches only the fields you name. Changes last until the module powers off; call
  *          NurApiStoreCurrentSetup to make them permanent (this sample never does).
  * API:     NurApiGetModuleSetup, NurApiSetModuleSetup, NurApiGetDeviceCaps, NurApiTuneAntenna
+ * Memory:  NUR_CMD_LOADSETUP_PARAMS is ~100 bytes, but only the fields named in flags go over
+ *          the wire, so asking for just what you need keeps commands and responses short.
  * Usage:   example_module_setup --port COM7                              (show setup)
  *          example_module_setup --port COM7 --tx-level 5 --antenna-mask 1 --autotune on
  *          example_module_setup tune --port COM7 --antenna 1 [--save]

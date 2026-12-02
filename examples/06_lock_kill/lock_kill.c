@@ -19,6 +19,8 @@
  *          (permawrite, permalock, block permalock, kill), so the sample refuses to change
  *          anything without --confirm.
  * API:     NurApiSetLockRaw, NurApiPermalock, NurApiKillTag
+ * Memory:  Lock and kill parameters are small; the block permalock parameters carry up to 255
+ *          mask words (~0.6 KB), so the sample keeps all parameter structs static.
  * Notes:   - Lock: each memory area (kill password, access password, EPC, TID, USER) has a state:
  *              open        writable by anyone (password areas: also readable by anyone)
  *              secured     writable only in the secured state, i.e. after the access password

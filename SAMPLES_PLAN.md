@@ -129,11 +129,11 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 **Done when:** CI is green on all jobs for the branch.
 
 ## Phase 9 - Documentation
-- [ ] **P9.1** `examples/README.md`: table of samples (what each shows, key API calls), build instructions for
+- [x] **P9.1** `examples/README.md`: table of samples (what each shows, key API calls), build instructions for
   Windows (MinGW-w64, e.g. WinLibs or MSYS2) and Linux, how to find the port name (`COMn`, `/dev/ttyUSB*`, `dialout` group).
-- [ ] **P9.2** Root `README.md`: replace the WinMicroTest section with Examples / MCU template; build quick start;
+- [x] **P9.2** Root `README.md`: replace the WinMicroTest section with Examples / MCU template; build quick start;
   point Porting notes at `examples/mcu_template/` and `examples/common/transport_*.c`.
-- [ ] **P9.3** Final review of every sample header comment against the convention above.
+- [x] **P9.3** Final review of every sample header comment against the convention above.
 - [ ] **P9.4** Delete this plan file before merging (or keep it if the team wants it in history).
 
 ---
