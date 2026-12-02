@@ -1,4 +1,4 @@
-# Plan: Cross-platform samples, tools/ console and build/CI rework
+# Plan: Cross-platform samples and build/CI rework
 
 Branch: `versioning-and-ci` (all phases land on this one branch, one commit per phase or task group).
 
@@ -6,19 +6,21 @@ Branch: `versioning-and-ci` (all phases land on this one branch, one commit per 
 Replace the monolithic Windows-only `WinMicroTest/uAPITest` with:
 - small, use-case-specific, well documented console samples under `examples/` that build and run on **Windows and Linux**,
 - a bare-metal `mcu_template` showing how to port the API to a microcontroller,
-- the existing interactive test console moved to `tools/nur_console/`, cross-platform and with known bugs fixed,
 - a single CMake build at the repository root, built in CI on Linux (gcc, clang), MinGW-w64 (Windows) and arm-none-eabi.
 
 > **Decision (2026-12-02):** MSVC is not supported. Windows builds use MinGW-w64 (CI: cross-compiled on Ubuntu;
 > local: WinLibs GCC). No MSVC-specific flags, defines or project files.
+>
+> **Decision (2026-12-02):** `WinMicroTest/` is removed completely, including the interactive console; there is no
+> `tools/` directory. The `examples/` samples replace it.
 
 ## Constraints and decisions
 - The library (`source/`) stays platform independent and is not changed except where a bug blocks the samples.
-- All platform-specific code (serial port, console I/O) lives in `examples/common/` and `tools/nur_console/`.
+- All platform-specific code (serial port, console I/O) lives in `examples/common/`.
 - Samples are non-interactive: configured by command-line arguments (`--port COM3` / `--port /dev/ttyUSB0`, `--baud 115200`), so they can be run from scripts.
 - Destructive operations (kill, lock, permalock, firmware update) refuse to run without an explicit `--confirm`.
 - The transport keeps its state in `hApi->UserData` (no file-level globals), so the pattern works with more than one handle.
-- The library and all samples/tools are compiled with the same `NUR_INCLUDE_CONFIG=examples/common/nur_sample_config.h`
+- The library and all samples are compiled with the same `NUR_INCLUDE_CONFIG=examples/common/nur_sample_config.h`
   so configuration options (e.g. `HAVE_ERROR_MESSAGES`) are visible to both. (`NurMicroApi.c` includes `NurApiConfig.h`
   but applications only see the defaults block in `NurMicroApi.h`; mixing them silently mismatches.)
 - Use `NUR_ERROR_*` names, never numeric error codes.
@@ -112,23 +114,16 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [ ] **P6.2** Not part of the host CMake build; compiled in CI with `arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -Os -c`
   and size reported (`arm-none-eabi-size`).
 
-## Phase 7 - Move the interactive console to `tools/nur_console/`
-- [ ] **P7.1** `git mv` `uAPITest.c` -> `tools/nur_console/nur_console.c` (keeps history); use `examples/common` transport.
-- [ ] **P7.2** Add `console_io.h` with `win32` (`_getch`, `cls`) and `posix` (termios raw single key, ANSI clear)
-  implementations; take port/baud from arguments or prompt.
-- [ ] **P7.3** Fix known bugs: unbounded `scanf("%s")`, `HexStringToBin` over-read and wrong return value,
-  `NurApiProgramFile` leak and global-handle use, numeric error codes (4106/4110), `%d` into `uint32_t`,
-  missing `gConnected` checks, typos; add a y/N confirmation before kill/lock/permalock/update/carrier.
-- [ ] **P7.4** Delete `WinMicroTest/` (`.sln`, `.vcproj`, `.vcxproj*`, `CMakeLists.txt`, mingw script, `targetver.h`,
-  `SerialTransport.c`).
-- [ ] **P7.5** `tools/README.md`: what the console is for (manual hardware testing), how to build and run.
-- [ ] **P7.6 (manual)** Smoke-test the console on Windows and Linux.
+## Phase 7 - Remove WinMicroTest
+- [ ] **P7.1** Delete `WinMicroTest/` entirely (`.sln`, `.vcproj`, `.vcxproj*`, `CMakeLists.txt`, mingw script,
+  `targetver.h`, `SerialTransport.c`, `uAPITest.c`).
+- [ ] **P7.2** Remove the `NUR_BUILD_TOOLS` option and any remaining `tools/` references from CMake and docs.
 
 ## Phase 8 - CI and release
 - [ ] **P8.1** `ci.yml`: replace WinMicroTest jobs with root CMake builds: ubuntu gcc, ubuntu clang, MinGW cross
   (ubuntu); no MSVC job; keep library-only matrix and version check; add `mcu_template` arm-none-eabi job.
 - [ ] **P8.2** Add a CMake toolchain file `cmake/mingw-w64-x86_64.cmake` for the MinGW job.
-- [ ] **P8.3** `release.yml`: attach `nur_console` for `win64` and `linux-x86_64` (zip/tar.gz) instead of `uAPITest.exe`;
+- [ ] **P8.3** `release.yml`: attach the sample binaries for `win64` and `linux-x86_64` (zip/tar.gz) instead of `uAPITest.exe`;
   include `examples/` in the source archive; update `SHA256SUMS`.
 
 **Done when:** CI is green on all jobs for the branch.
@@ -136,7 +131,7 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 ## Phase 9 - Documentation
 - [ ] **P9.1** `examples/README.md`: table of samples (what each shows, key API calls), build instructions for
   Windows (MinGW-w64, e.g. WinLibs or MSYS2) and Linux, how to find the port name (`COMn`, `/dev/ttyUSB*`, `dialout` group).
-- [ ] **P9.2** Root `README.md`: replace the WinMicroTest section with Examples / MCU template / Tools; build quick start;
+- [ ] **P9.2** Root `README.md`: replace the WinMicroTest section with Examples / MCU template; build quick start;
   point Porting notes at `examples/mcu_template/` and `examples/common/transport_*.c`.
 - [ ] **P9.3** Final review of every sample header comment against the convention above.
 - [ ] **P9.4** Delete this plan file before merging (or keep it if the team wants it in history).
@@ -147,6 +142,5 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - `NUR_MAX_RCV_SZ` / `NUR_MAX_SEND_SZ` sizes on hosts vs MCUs: samples use the defaults; `mcu_template` documents
   how to shrink them.
 - POSIX non-standard baud rates (500000/1000000) are Linux-specific; guard with `#ifdef B500000` etc.
-- USB-connected readers re-enumerate after boot-mode switch; samples 09 and the console document that the port must
-  be reopened.
+- USB-connected readers re-enumerate after boot-mode switch; sample 09 documents that the port must be reopened.
 - `.vscode/settings.json` (untracked, local) points CMake at `WinMicroTest/`; update locally after Phase 7.
