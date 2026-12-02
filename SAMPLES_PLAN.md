@@ -63,21 +63,21 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 **Done when:** `cmake -S . -B build && cmake --build build` builds the library on Linux and Windows.
 
 ## Phase 2 - Shared platform layer (`examples/common/`)
-- [ ] **P2.1** `transport.h`: `int nur_transport_open(struct NUR_API_HANDLE *h, const char *port, uint32_t baud)`,
+- [x] **P2.1** `transport.h`: `int nur_transport_open(struct NUR_API_HANDLE *h, const char *port, uint32_t baud)`,
   `void nur_transport_close(struct NUR_API_HANDLE *h)`. Port is a name (`COM3`, `/dev/ttyUSB0`), not a number.
-- [ ] **P2.2** `transport_win32.c`: port of `SerialTransport.c` (handle in `UserData`, `\\.\COMn` for all ports,
+- [x] **P2.2** `transport_win32.c`: port of `SerialTransport.c` (handle in `UserData`, `\\.\COMn` for all ports,
   check `GetCommState`/`SetCommState` results, 8N1, no flow control).
-- [ ] **P2.3** `transport_posix.c`: termios raw mode (`cfmakeraw`), 8N1, `poll()`-based read with ~1 ms timeout
+- [x] **P2.3** `transport_posix.c`: termios raw mode (`cfmakeraw`), 8N1, `poll()`-based read with ~1 ms timeout
   returning `NUR_ERROR_TR_TIMEOUT` when nothing arrives (same contract as Win32), `EIO`/`ENXIO`/`ENODEV` ->
   `NUR_ERROR_TR_NOT_CONNECTED`, baud mapping incl. 38400/115200/230400/500000/1000000 where the platform defines them.
-- [ ] **P2.4** `sample_common.h/.c`:
+- [x] **P2.4** `sample_common.h/.c`:
   - `nur_sample_init(argc, argv, &opts)` parses `--port`, `--baud`, `--confirm`, `--help` and prints usage;
   - static RX/TX buffers (`NUR_MAX_RCV_SZ` / `NUR_MAX_SEND_SZ`) and handle setup;
   - `nur_sample_connect()` opens transport, pings, checks the module is in application mode ('A');
   - `nur_hex_to_bin()` with explicit output capacity, rejects odd length/non-hex input;
   - `nur_print_error(const char *what, int rc)` using `NurApiGetErrorMessage`;
   - `nur_print_hex()`, `nur_sleep_ms()`.
-- [ ] **P2.5** Select transport source in CMake by platform (`WIN32` vs `UNIX`); link `ws2_32` only where needed.
+- [x] **P2.5** Select transport source in CMake by platform (`WIN32` vs `UNIX`); link `ws2_32` only where needed.
 
 **Done when:** common library builds on Linux and MinGW-w64 with zero warnings.
 

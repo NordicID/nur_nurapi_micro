@@ -47,3 +47,7 @@ endif()
 function(nur_strict_warnings target)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endfunction()
+
+if(NUR_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()

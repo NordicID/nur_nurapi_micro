@@ -1,0 +1,196 @@
+/*
+	Copyright (c) 2026 Nordic ID.
+
+	Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+	to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+	and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+	The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+	THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+	FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+	WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "sample_common.h"
+#include "transport.h"
+
+/*
+	The API works on caller-provided buffers; it never allocates. The TX buffer must hold the largest
+	command sent and the RX buffer the largest response. NUR_MAX_SEND_SZ / NUR_MAX_RCV_SZ are the
+	protocol maximums; an MCU can use smaller buffers if it never sends or receives that much
+	(e.g. fetching tags one at a time instead of all at once).
+*/
+static uint8_t gRxBuffer[NUR_MAX_RCV_SZ];
+static uint8_t gTxBuffer[NUR_MAX_SEND_SZ];
+static struct NUR_API_HANDLE gApi;
+
+static void print_usage(const char *prog, const char *usage)
+{
+	printf("Usage: %s %s\n\n", prog, usage);
+	printf("Common options:\n"
+	       "  --port <name>   Serial port: COM7 (Windows), /dev/ttyACM0 or /dev/ttyUSB0 (Linux).\n"
+	       "                  Defaults to the NUR_PORT environment variable.\n"
+	       "  --baud <rate>   Baud rate (default %d; ignored by USB-connected readers).\n"
+	       "  --help          Show this help.\n",
+	       NUR_SAMPLE_DEFAULT_BAUD);
+}
+
+int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample_opts *opts)
+{
+	const char *baud;
+	char *end;
+
+	opts->port = nur_arg_value(argc, argv, "--port");
+	opts->baud = NUR_SAMPLE_DEFAULT_BAUD;
+	opts->confirm = nur_arg_flag(argc, argv, "--confirm");
+
+	if (nur_arg_flag(argc, argv, "--help") || nur_arg_flag(argc, argv, "-h")) {
+		print_usage(argv[0], usage);
+		return 0;
+	}
+
+	baud = nur_arg_value(argc, argv, "--baud");
+	if (baud) {
+		unsigned long v = strtoul(baud, &end, 10);
+		if (*baud == '\0' || *end != '\0' || v == 0 || v > 4000000UL) {
+			fprintf(stderr, "Invalid --baud value '%s'\n", baud);
+			return 0;
+		}
+		opts->baud = (uint32_t)v;
+	}
+
+	if (!opts->port)
+		opts->port = getenv("NUR_PORT");
+	if (!opts->port || !*opts->port) {
+		fprintf(stderr, "No serial port given: use --port or set NUR_PORT.\n\n");
+		print_usage(argv[0], usage);
+		return 0;
+	}
+	return 1;
+}
+
+const char *nur_arg_value(int argc, char **argv, const char *name)
+{
+	int i;
+	for (i = 1; i < argc - 1; i++) {
+		if (strcmp(argv[i], name) == 0)
+			return argv[i + 1];
+	}
+	return NULL;
+}
+
+int nur_arg_flag(int argc, char **argv, const char *name)
+{
+	int i;
+	for (i = 1; i < argc; i++) {
+		if (strcmp(argv[i], name) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, int requireAppMode)
+{
+	struct NUR_API_HANDLE *hApi = &gApi;
+	char mode = '?';
+	int rc, attempt;
+
+	memset(hApi, 0, sizeof(*hApi));
+	hApi->RxBuffer = gRxBuffer;
+	hApi->RxBufferLen = sizeof(gRxBuffer);
+	hApi->TxBuffer = gTxBuffer;
+	hApi->TxBufferLen = sizeof(gTxBuffer);
+
+	rc = nur_transport_open(hApi, opts->port, opts->baud);
+	if (rc != NUR_SUCCESS)
+		return NULL;
+
+	/* The first exchange can fail if the module was still sending something (e.g. unsolicited
+	   events) when the port was opened; the API resynchronises on the next packet. */
+	for (attempt = 0; attempt < 3; attempt++) {
+		rc = NurApiPing(hApi);
+		if (rc == NUR_SUCCESS)
+			break;
+	}
+	if (rc != NUR_SUCCESS) {
+		nur_print_error("Ping", rc);
+		fprintf(stderr, "Is %s a NUR reader, and is the baud rate right?\n", opts->port);
+		nur_sample_disconnect(hApi);
+		return NULL;
+	}
+
+	/* 'A' = application firmware, 'B' = bootloader. */
+	rc = NurApiGetMode(hApi, &mode);
+	if (rc != NUR_SUCCESS) {
+		nur_print_error("NurApiGetMode", rc);
+		nur_sample_disconnect(hApi);
+		return NULL;
+	}
+	if (requireAppMode && mode != 'A') {
+		fprintf(stderr, "Module is in mode '%c', not application mode 'A'.\n"
+		                "Power-cycle it or use example_fw_update to restore the application firmware.\n", mode);
+		nur_sample_disconnect(hApi);
+		return NULL;
+	}
+	return hApi;
+}
+
+void nur_sample_disconnect(struct NUR_API_HANDLE *hApi)
+{
+	if (hApi)
+		nur_transport_close(hApi);
+}
+
+int nur_print_error(const char *what, int rc)
+{
+	if (rc != NUR_SUCCESS)
+		fprintf(stderr, "%s failed: %s (%d)\n", what, NurApiGetErrorMessage(rc), rc);
+	return rc;
+}
+
+static int hex_value(char c)
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+int nur_hex_to_bin(const char *hex, uint8_t *out, size_t cap)
+{
+	size_t len = strlen(hex), i;
+
+	if (len % 2 != 0 || len / 2 > cap)
+		return -1;
+	for (i = 0; i < len / 2; i++) {
+		int hi = hex_value(hex[2 * i]);
+		int lo = hex_value(hex[2 * i + 1]);
+		if (hi < 0 || lo < 0)
+			return -1;
+		out[i] = (uint8_t)((hi << 4) | lo);
+	}
+	return (int)(len / 2);
+}
+
+void nur_print_hex(const uint8_t *data, size_t len)
+{
+	size_t i;
+	for (i = 0; i < len; i++)
+		printf("%02X", data[i]);
+}
+
+void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag)
+{
+	/* epcData holds the EPC followed by dataLen bytes of data read during inventory (if any). */
+	printf("ant %u  rssi %4d dBm (%3u%%)  EPC ", tag->antennaId + 1u, tag->rssi, tag->scaledRssi);
+	nur_print_hex(tag->epcData, tag->epcLen);
+	if (tag->dataLen > 0) {
+		printf("  data ");
+		nur_print_hex(tag->epcData + tag->epcLen, tag->dataLen);
+	}
+	printf("\n");
+}

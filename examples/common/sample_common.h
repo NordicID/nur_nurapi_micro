@@ -1,0 +1,68 @@
+/*
+	Copyright (c) 2026 Nordic ID.
+
+	Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+	to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+	and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+	The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+	THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+	FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+	WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+/*
+	Helpers shared by the samples: command line handling, connecting to the reader and printing.
+	Nothing here is needed to use NurMicroApi; it only keeps the samples focused on the API calls.
+*/
+
+#ifndef NUR_SAMPLE_COMMON_H
+#define NUR_SAMPLE_COMMON_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include "NurMicroApi.h"
+
+#define NUR_SAMPLE_DEFAULT_BAUD 115200
+
+struct nur_sample_opts {
+	const char *port;   /* --port, or the NUR_PORT environment variable */
+	uint32_t baud;      /* --baud, default NUR_SAMPLE_DEFAULT_BAUD */
+	int confirm;        /* --confirm given: allow operations that change tags or the module */
+};
+
+/* Parse the common options (--port, --baud, --confirm, --help) and leave the rest to the sample.
+   usage: sample-specific usage text, printed for --help and on errors.
+   Returns 1 to continue, 0 when the sample should exit (help shown or invalid arguments). */
+int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample_opts *opts);
+
+/* Value following option `name` (e.g. "--epc"), or NULL when not given. */
+const char *nur_arg_value(int argc, char **argv, const char *name);
+
+/* Nonzero if flag `name` (e.g. "--all") is present. */
+int nur_arg_flag(int argc, char **argv, const char *name);
+
+/* Open the port, set up the API handle with static RX/TX buffers and check that the module answers.
+   requireAppMode: fail unless the module runs its application firmware (mode 'A'), which is what
+   all RFID operations need; pass 0 only for bootloader work such as firmware updates.
+   Returns the handle, or NULL after printing the reason. */
+struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, int requireAppMode);
+
+/* Close the port opened by nur_sample_connect. */
+void nur_sample_disconnect(struct NUR_API_HANDLE *hApi);
+
+/* Print "<what> failed: <message> (<code>)" to stderr when rc is not NUR_SUCCESS. Returns rc. */
+int nur_print_error(const char *what, int rc);
+
+/* Convert a hex string ("3000E2...") to bytes. Returns the byte count, or -1 if the string has an
+   odd length, non-hex characters or does not fit in `cap` bytes. */
+int nur_hex_to_bin(const char *hex, uint8_t *out, size_t cap);
+
+/* Print bytes as contiguous upper-case hex (no newline). */
+void nur_print_hex(const uint8_t *data, size_t len);
+
+/* Print one inventoried tag on a line: antenna, RSSI, EPC and any data read with it. */
+void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag);
+
+#endif
