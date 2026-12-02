@@ -39,19 +39,31 @@ static void print_usage(const char *prog, const char *usage)
 	       NUR_SAMPLE_DEFAULT_BAUD);
 }
 
+/* An option given without a value is an error rather than silently ignored. */
+static int missing_value(int argc, char **argv, const char *name)
+{
+	if (nur_arg_flag(argc, argv, name) && !nur_arg_value(argc, argv, name)) {
+		fprintf(stderr, "Option %s needs a value\n", name);
+		return 1;
+	}
+	return 0;
+}
+
 int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample_opts *opts)
 {
 	const char *baud;
 	char *end;
 
+	if (nur_arg_flag(argc, argv, "--help") || nur_arg_flag(argc, argv, "-h")) {
+		print_usage(argv[0], usage);
+		exit(EXIT_SUCCESS);
+	}
+	if (missing_value(argc, argv, "--port") || missing_value(argc, argv, "--baud"))
+		return 0;
+
 	opts->port = nur_arg_value(argc, argv, "--port");
 	opts->baud = NUR_SAMPLE_DEFAULT_BAUD;
 	opts->confirm = nur_arg_flag(argc, argv, "--confirm");
-
-	if (nur_arg_flag(argc, argv, "--help") || nur_arg_flag(argc, argv, "-h")) {
-		print_usage(argv[0], usage);
-		return 0;
-	}
 
 	baud = nur_arg_value(argc, argv, "--baud");
 	if (baud) {
@@ -78,7 +90,7 @@ const char *nur_arg_value(int argc, char **argv, const char *name)
 	int i;
 	for (i = 1; i < argc - 1; i++) {
 		if (strcmp(argv[i], name) == 0)
-			return argv[i + 1];
+			return strncmp(argv[i + 1], "--", 2) == 0 ? NULL : argv[i + 1];
 	}
 	return NULL;
 }
@@ -99,6 +111,8 @@ struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, in
 	char mode = '?';
 	int rc, attempt;
 
+	/* One connection at a time: close any previous one before resetting the handle. */
+	nur_transport_close(hApi);
 	memset(hApi, 0, sizeof(*hApi));
 	hApi->RxBuffer = gRxBuffer;
 	hApi->RxBufferLen = sizeof(gRxBuffer);

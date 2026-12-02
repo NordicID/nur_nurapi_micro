@@ -20,7 +20,9 @@
 */
 
 /* termios speed constants above 38400 and TIOCEXCL are outside strict POSIX. */
+#ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -69,6 +71,9 @@ static speed_t baud_to_speed(uint32_t baud)
 #endif
 #ifdef B1000000
 	case 1000000: return B1000000;
+#endif
+#ifdef B1500000
+	case 1500000: return B1500000;
 #endif
 	default:      return 0;
 	}
@@ -125,6 +130,8 @@ static int posix_write(struct NUR_API_HANDLE *hApi, uint8_t *buffer, uint32_t bu
 				continue;
 			return is_disconnect_errno(errno) ? NUR_ERROR_TR_NOT_CONNECTED : NUR_ERROR_TRANSPORT;
 		}
+		if (n == 0)
+			return NUR_ERROR_TR_TIMEOUT;
 		total += (uint32_t)n;
 	}
 
@@ -185,7 +192,14 @@ int nur_transport_open(struct NUR_API_HANDLE *hApi, const char *port, uint32_t b
 		return NUR_ERROR_TRANSPORT;
 	}
 
-	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+	{
+		int flags = fcntl(fd, F_GETFL);
+		if (flags < 0 || fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) < 0) {
+			fprintf(stderr, "fcntl on %s failed: %s\n", port, strerror(errno));
+			close(fd);
+			return NUR_ERROR_TRANSPORT;
+		}
+	}
 	tcflush(fd, TCIOFLUSH);
 
 	t = (struct posix_transport *)malloc(sizeof(*t));

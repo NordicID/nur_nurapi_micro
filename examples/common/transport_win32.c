@@ -68,35 +68,23 @@ static void wait_1ms(struct win32_transport *t)
 		Sleep(1);
 }
 
-static int read_now(HANDLE port, uint8_t *buffer, uint32_t bufferLen, DWORD *got)
-{
-	*got = 0;
-	if (!ReadFile(port, buffer, bufferLen, got, NULL))
-		return is_disconnect_error(GetLastError()) ? NUR_ERROR_TR_NOT_CONNECTED : NUR_ERROR_TRANSPORT;
-	return NUR_SUCCESS;
-}
-
 static int win32_read(struct NUR_API_HANDLE *hApi, uint8_t *buffer, uint32_t bufferLen, uint32_t *bytesRead)
 {
 	struct win32_transport *t = (struct win32_transport *)hApi->UserData;
 	DWORD got = 0;
-	int rc;
 
 	*bytesRead = 0;
 	if (!t || t->port == INVALID_HANDLE_VALUE)
 		return NUR_ERROR_TR_NOT_CONNECTED;
 
-	/* Reads return immediately (see SetCommTimeouts below); if nothing was buffered,
-	   wait 1 ms and look once more. */
-	rc = read_now(t->port, buffer, bufferLen, &got);
-	if (rc == NUR_SUCCESS && got == 0) {
+	/* Reads return immediately (see SetCommTimeouts below). If nothing was buffered, wait 1 ms
+	   and report a timeout; data arriving meanwhile is picked up by the API's next call. */
+	if (!ReadFile(t->port, buffer, bufferLen, &got, NULL))
+		return is_disconnect_error(GetLastError()) ? NUR_ERROR_TR_NOT_CONNECTED : NUR_ERROR_TRANSPORT;
+	if (got == 0) {
 		wait_1ms(t);
-		rc = read_now(t->port, buffer, bufferLen, &got);
-	}
-	if (rc != NUR_SUCCESS)
-		return rc;
-	if (got == 0)
 		return NUR_ERROR_TR_TIMEOUT;
+	}
 
 	*bytesRead = got;
 	return NUR_SUCCESS;
@@ -166,6 +154,13 @@ int nur_transport_open(struct NUR_API_HANDLE *hApi, const char *port, uint32_t b
 	dcb.fRtsControl = RTS_CONTROL_ENABLE;
 	dcb.fOutX = FALSE;
 	dcb.fInX = FALSE;
+	/* GetCommState returns what the previous user of the port left; reset the flags that would
+	   silently drop input (DSR sensitivity, NUL stripping) or stall reads after a line error. */
+	dcb.fDsrSensitivity = FALSE;
+	dcb.fTXContinueOnXoff = TRUE;
+	dcb.fErrorChar = FALSE;
+	dcb.fNull = FALSE;
+	dcb.fAbortOnError = FALSE;
 	if (!SetCommState(h, &dcb)) {
 		print_last_error("SetCommState on", port);
 		CloseHandle(h);

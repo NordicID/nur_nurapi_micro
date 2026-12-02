@@ -33,11 +33,11 @@ struct nur_sample_opts {
 };
 
 /* Parse the common options (--port, --baud, --confirm, --help) and leave the rest to the sample.
-   usage: sample-specific usage text, printed for --help and on errors.
-   Returns 1 to continue, 0 when the sample should exit (help shown or invalid arguments). */
+   usage: sample-specific usage text, printed for --help (then exits with success) and on errors.
+   Returns 1 to continue, 0 on invalid arguments (the sample should exit with failure). */
 int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample_opts *opts);
 
-/* Value following option `name` (e.g. "--epc"), or NULL when not given. */
+/* Value following option `name` (e.g. "--epc"), or NULL when not given or followed by another option. */
 const char *nur_arg_value(int argc, char **argv, const char *name);
 
 /* Nonzero if flag `name` (e.g. "--all") is present. */
@@ -46,7 +46,7 @@ int nur_arg_flag(int argc, char **argv, const char *name);
 /* Open the port, set up the API handle with static RX/TX buffers and check that the module answers.
    requireAppMode: fail unless the module runs its application firmware (mode 'A'), which is what
    all RFID operations need; pass 0 only for bootloader work such as firmware updates.
-   Returns the handle, or NULL after printing the reason. */
+   Always returns the same static handle (one connection at a time), or NULL after printing the reason. */
 struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, int requireAppMode);
 
 /* Close the port opened by nur_sample_connect. */
