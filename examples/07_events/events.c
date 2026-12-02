@@ -110,7 +110,15 @@ int main(int argc, char **argv)
 	/* When idle, NurApiWaitEvent waits for notifications; it returns NUR_ERROR_TR_TIMEOUT when
 	   none arrive in time. An MCU main loop would call it (or poll the UART) between tasks. */
 	printf("Waiting 500 ms for further events...\n");
-	while (NurApiWaitEvent(hApi, 500) == NUR_SUCCESS) {}
+	for (i = 0; i < 100; i++) { /* bounded: a chatty module could otherwise keep this going */
+		int waitRc = NurApiWaitEvent(hApi, 500);
+		if (waitRc == NUR_ERROR_TR_TIMEOUT)
+			break;
+		if (waitRc != NUR_SUCCESS) {
+			rc = nur_print_error("NurApiWaitEvent", waitRc);
+			break;
+		}
+	}
 
 	printf("%d events received\n", gEventCount);
 

@@ -40,6 +40,10 @@ int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample
 /* Value following option `name` (e.g. "--epc"), or NULL when not given or followed by another option. */
 const char *nur_arg_value(int argc, char **argv, const char *name);
 
+/* String option: sets *value to its value, or NULL when the option is absent.
+   Returns 0 after printing an error if the option is given without a value. */
+int nur_arg_string(int argc, char **argv, const char *name, const char **value);
+
 /* Nonzero if flag `name` (e.g. "--all") is present. */
 int nur_arg_flag(int argc, char **argv, const char *name);
 

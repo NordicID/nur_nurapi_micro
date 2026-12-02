@@ -108,6 +108,14 @@ int nur_arg_flag(int argc, char **argv, const char *name)
 	return 0;
 }
 
+int nur_arg_string(int argc, char **argv, const char *name, const char **value)
+{
+	if (missing_value(argc, argv, name))
+		return 0;
+	*value = nur_arg_value(argc, argv, name);
+	return 1;
+}
+
 int nur_arg_uint(int argc, char **argv, const char *name, unsigned long max, unsigned long *value)
 {
 	const char *s = nur_arg_value(argc, argv, name);

@@ -26,6 +26,7 @@
  *          example_module_setup tune --port COM7 --antenna 1 [--save]
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,28 +94,36 @@ int main(int argc, char **argv)
 	struct nur_sample_opts opts;
 	struct NUR_API_HANDLE *hApi;
 	struct NUR_CMD_LOADSETUP_PARAMS setup;
-	const char *maskArg = nur_arg_value(argc, argv, "--antenna-mask");
-	const char *autotune = nur_arg_value(argc, argv, "--autotune");
-	const char *threshold = nur_arg_value(argc, argv, "--threshold");
+	const char *maskArg, *autotune, *threshold;
 	unsigned long txLevel = 0, antenna = 1, antennaMask = 0;
+	long thresholdDbm = -10;
 	int isTune = argc > 1 && strcmp(argv[1], "tune") == 0;
 	int rc = NUR_SUCCESS;
 	char *end = NULL;
 
 	if (!nur_sample_parse(argc, argv, usage, &opts) ||
 	    !nur_arg_uint(argc, argv, "--tx-level", 255, &txLevel) ||
-	    !nur_arg_uint(argc, argv, "--antenna", 32, &antenna))
+	    !nur_arg_uint(argc, argv, "--antenna", 32, &antenna) ||
+	    !nur_arg_string(argc, argv, "--antenna-mask", &maskArg) ||
+	    !nur_arg_string(argc, argv, "--autotune", &autotune) ||
+	    !nur_arg_string(argc, argv, "--threshold", &threshold))
 		return EXIT_FAILURE;
 	if (maskArg) {
 		antennaMask = strtoul(maskArg, &end, 16);
-		if (*maskArg == '\0' || *end != '\0' || antennaMask == 0 || antennaMask > 0xFFFFFFFFUL) {
+		if (!isxdigit((unsigned char)*maskArg) || *end != '\0' || antennaMask == 0 || antennaMask > 0xFFFFFFFFUL) {
 			fprintf(stderr, "--antenna-mask must be a non-zero hex bitmask, e.g. 1\n");
 			return EXIT_FAILURE;
 		}
 	}
-	if ((autotune && strcmp(autotune, "on") != 0 && strcmp(autotune, "off") != 0) ||
-	    (threshold && (strtol(threshold, &end, 10) < -127 || *end != '\0')) || (isTune && antenna == 0)) {
-		fprintf(stderr, "Invalid --autotune (on|off), --threshold (dBm) or --antenna (1-32)\n");
+	if (threshold) {
+		thresholdDbm = strtol(threshold, &end, 10);
+		if (*threshold == '\0' || *end != '\0' || thresholdDbm < -127 || thresholdDbm > 0) {
+			fprintf(stderr, "--threshold must be -127..0 dBm\n");
+			return EXIT_FAILURE;
+		}
+	}
+	if ((autotune && strcmp(autotune, "on") != 0 && strcmp(autotune, "off") != 0) || (isTune && antenna == 0)) {
+		fprintf(stderr, "Invalid --autotune (on|off) or --antenna (1-32)\n");
 		return EXIT_FAILURE;
 	}
 
@@ -140,7 +149,7 @@ int main(int argc, char **argv)
 	if (autotune) {
 		setup.flags |= NUR_SETUP_AUTOTUNE;
 		setup.autotune.mode = strcmp(autotune, "on") == 0 ? AUTOTUNE_MODE_ENABLE | AUTOTUNE_MODE_THRESHOLD_ENABLE : 0;
-		setup.autotune.threshold_dBm = (int8_t)(threshold ? strtol(threshold, NULL, 10) : -10);
+		setup.autotune.threshold_dBm = (int8_t)thresholdDbm;
 	}
 	if (setup.flags) {
 		/* Out-of-range values (e.g. a TX level the module does not have) are rejected with

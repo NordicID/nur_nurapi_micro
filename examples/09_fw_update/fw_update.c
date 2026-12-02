@@ -26,7 +26,7 @@
  *          - If programming is interrupted, the module stays in the bootloader; run the sample
  *            again to finish. Use only firmware images made for your module.
  * Memory:  The whole image is loaded into RAM here. On an MCU you would feed it from flash or
- *          storage; NurApiProgramBuffer only needs a pointer to the image.
+ *          storage; NurApiProgramApp only needs a pointer to the image.
  * Usage:   example_fw_update --port COM7 --file app.bin --confirm
  *          example_fw_update --port COM7 --mode B      (switch mode only: A or B)
  */
@@ -41,17 +41,26 @@ static const char *usage = "--port <port> (--file <image> --confirm | --mode A|B
 	"  --file <image>  Program the application firmware image (requires --confirm).\n"
 	"  --mode A|B      Only switch to application (A) or bootloader (B) mode.";
 
-/* Reopen the port until the module answers again after a restart (up to ~10 s). */
-static int reconnect(struct NUR_API_HANDLE *hApi, const struct nur_sample_opts *opts, char *mode)
+/* After a restart, reopen the port until the module answers in the `target` mode. Waiting for
+   the target (not just any answer) matters on a plain UART, where the port stays open and the
+   module may still answer from the old firmware for a moment. Gives up after roughly 15 s. */
+static int reconnect(struct NUR_API_HANDLE *hApi, const struct nur_sample_opts *opts, char target, char *mode)
 {
-	int attempt;
+	int budgetMs = 15000;
 
-	for (attempt = 0; attempt < 20; attempt++) {
+	while (budgetMs > 0) {
 		nur_sleep_ms(500);
+		budgetMs -= 500;
 		nur_transport_close(hApi);
-		if (nur_transport_open(hApi, opts->port, opts->baud) == NUR_SUCCESS &&
-		    NurApiGetMode(hApi, mode) == NUR_SUCCESS)
-			return NUR_SUCCESS;
+		if (nur_transport_open(hApi, opts->port, opts->baud) != NUR_SUCCESS)
+			continue;
+		/* NurApiGetMode waits up to its 3 s timeout when the module does not answer yet. */
+		if (NurApiGetMode(hApi, mode) == NUR_SUCCESS) {
+			if (*mode == target)
+				return NUR_SUCCESS;
+		} else {
+			budgetMs -= 3000;
+		}
 	}
 	return NUR_ERROR_TR_NOT_CONNECTED;
 }
@@ -72,24 +81,21 @@ static int switch_mode(struct NUR_API_HANDLE *hApi, const struct nur_sample_opts
 	rc = NurApiEnterBoot(hApi);
 	if (nur_print_error("NurApiEnterBoot", rc) != NUR_SUCCESS)
 		return rc;
-	rc = reconnect(hApi, opts, &mode);
-	if (nur_print_error("Reconnecting", rc) != NUR_SUCCESS)
-		return rc;
-	if (mode != target) {
-		fprintf(stderr, "Module is in mode '%c' after the switch, expected '%c'\n", mode, target);
-		return NUR_ERROR_GENERAL;
-	}
-	return NUR_SUCCESS;
+	rc = reconnect(hApi, opts, target, &mode);
+	if (rc != NUR_SUCCESS)
+		fprintf(stderr, "Module did not come back in mode '%c' (last seen '%c')\n", target, mode);
+	return rc;
 }
 
-/* Called by NurApiProgramBuffer before the first page (curPage -1) and after every page. */
+/* Called by NurApiProgramApp once with curPage -1, then with curPage = pages done before each
+   page is written, and finally with curPage == totalPages (or with error set on failure). */
 static int on_progress(struct NUR_API_HANDLE *hApi, struct NUR_PRGPROGRESS_DATA *prg)
 {
 	(void)hApi;
 	if (prg->error != NUR_SUCCESS)
-		printf("\nPage %d failed: %d\n", prg->curPage, prg->error);
+		printf("\nProgramming failed: %d\n", prg->error);
 	else if (prg->curPage >= 0)
-		printf("\rProgramming page %d / %d", prg->curPage + 1, prg->totalPages);
+		printf("\rProgrammed %d / %d pages", prg->curPage, prg->totalPages);
 	fflush(stdout);
 	return 0; /* non-zero would abort programming */
 }
@@ -123,15 +129,15 @@ int main(int argc, char **argv)
 {
 	struct nur_sample_opts opts;
 	struct NUR_API_HANDLE *hApi;
-	const char *file = nur_arg_value(argc, argv, "--file");
-	const char *mode = nur_arg_value(argc, argv, "--mode");
+	const char *file, *mode;
 	uint8_t *image = NULL;
 	uint32_t imageLen = 0;
 	int rc;
 
-	if (!nur_sample_parse(argc, argv, usage, &opts))
+	if (!nur_sample_parse(argc, argv, usage, &opts) ||
+	    !nur_arg_string(argc, argv, "--file", &file) || !nur_arg_string(argc, argv, "--mode", &mode))
 		return EXIT_FAILURE;
-	if (!file == !mode || (mode && strcmp(mode, "A") != 0 && strcmp(mode, "B") != 0)) {
+	if ((file != NULL) == (mode != NULL) || (mode && strcmp(mode, "A") != 0 && strcmp(mode, "B") != 0)) {
 		fprintf(stderr, "Give either --file <image> or --mode A|B (see --help)\n");
 		return EXIT_FAILURE;
 	}
