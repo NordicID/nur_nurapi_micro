@@ -157,6 +157,14 @@ int nur_arg_hex(int argc, char **argv, const char *name, uint8_t *out, size_t ca
 	return len;
 }
 
+int nur_arg_epc(int argc, char **argv, uint8_t epc[NUR_MAX_EPC_LENGTH])
+{
+	int len = nur_arg_hex(argc, argv, "--epc", epc, NUR_MAX_EPC_LENGTH);
+	if (len == 0)
+		fprintf(stderr, "--epc is required: tag operations must target one known tag\n");
+	return len > 0 ? len : -1;
+}
+
 int nur_arg_password(int argc, char **argv, uint32_t *password)
 {
 	uint8_t b[4];

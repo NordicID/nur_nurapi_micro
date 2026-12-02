@@ -55,6 +55,10 @@ int nur_arg_bank(int argc, char **argv, const char *name, int *bank);
    or -1 after printing an error (odd length, not hex, longer than cap). */
 int nur_arg_hex(int argc, char **argv, const char *name, uint8_t *out, size_t cap);
 
+/* Required --epc <hex> of the target tag, up to NUR_MAX_EPC_LENGTH bytes.
+   Returns the EPC length, or -1 after printing an error (missing or invalid). */
+int nur_arg_epc(int argc, char **argv, uint8_t epc[NUR_MAX_EPC_LENGTH]);
+
 /* --password <8 hex digits>: the 32-bit access/kill password. Returns 1 and sets *password
    (0 when absent), or 0 after printing an error. */
 int nur_arg_password(int argc, char **argv, uint32_t *password);

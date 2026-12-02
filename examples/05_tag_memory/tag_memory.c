@@ -17,10 +17,13 @@
  *
  * Shows:   Reading words from any memory bank, writing a new EPC and writing raw words, each
  *          singulated by the tag's current EPC and optionally using the access password.
- * API:     NurApiReadTag, NurApiWriteEPCByEPC, NurApiWriteTagByEPC
+ * API:     NurApiReadTag, NurApiWriteTag, NurApiWriteEPCByEPC
  * Memory:  Gen2 tag memory is addressed in 16-bit words, and writes must be whole words.
  *          Banks: 0 passwd (kill + access password), 1 epc (CRC, PC, EPC), 2 tid (chip ID),
  *          3 user (optional, size depends on the chip).
+ *          Read data is used straight from the RX buffer (hApi->resp->rawdata) and write data
+ *          is parsed straight into the parameter struct, so neither is copied. The *ByEPC write
+ *          helpers are convenient but build another ~350-byte parameter struct on the stack.
  * Usage:   example_tag_memory read      --port COM7 --epc <hex> --bank tid --address 0 --words 6
  *          example_tag_memory write-epc --port COM7 --epc <hex> --data <new epc hex>
  *          example_tag_memory write     --port COM7 --epc <hex> --bank user --address 0 --data <hex>
@@ -32,7 +35,7 @@
 #include "sample_common.h"
 
 static const char *usage = "<read|write-epc|write> --port <port> --epc <hex> [options]\n\n"
-	"  read       Read --words <n> (default 2) words from --bank at word --address.\n"
+	"  read       Read --words <n> (1-255, default 2) words from --bank at word --address.\n"
 	"  write-epc  Replace the tag's EPC with --data (also updates the EPC length in the PC word).\n"
 	"  write      Write --data (whole words) to --bank at word --address.\n\n"
 	"Options:\n"
@@ -41,42 +44,20 @@ static const char *usage = "<read|write-epc|write> --port <port> --epc <hex> [op
 	"  --address <word>    Word address in the bank (default 0).\n"
 	"  --password <hex>    Access password (8 hex digits) if the bank is locked.";
 
-static int do_read(struct NUR_API_HANDLE *hApi, const uint8_t *epc, int epcLen, uint32_t password,
-                   int bank, uint32_t address, unsigned wordCount)
-{
-	struct NUR_CMD_READ_PARAMS params;
-	uint8_t data[2 * 255];
-	uint16_t words = 0;
-	int rc;
-
-	memset(&params, 0, sizeof(params));
-	nur_singulate_by_epc(&params.flags, &params.sb, epc, epcLen);
-	if (password) {
-		params.flags |= RW_SEC; /* use the access password */
-		params.passwd = password;
-	}
-	params.rb.bank = (uint8_t)bank;
-	params.rb.address32 = address;
-	params.rb.wordcount = (uint8_t)wordCount;
-
-	rc = NurApiReadTag(hApi, &params, data, sizeof(data), &words);
-	if (nur_print_error("NurApiReadTag", rc) == NUR_SUCCESS) {
-		printf("Read %u words: ", words);
-		nur_print_hex(data, (size_t)words * 2);
-		printf("\n");
-	}
-	return rc;
-}
+/* Parameter structs are static: the write block alone holds up to 255 data bytes. */
+static struct NUR_CMD_READ_PARAMS gRead;
+static struct NUR_CMD_WRITE_PARAMS gWrite;
 
 int main(int argc, char **argv)
 {
 	struct nur_sample_opts opts;
 	struct NUR_API_HANDLE *hApi;
 	const char *cmd = argc > 1 ? argv[1] : "";
-	uint8_t epc[NUR_MAX_EPC_LENGTH], data[244];
+	uint8_t epc[NUR_MAX_EPC_LENGTH], newEpc[NUR_MAX_EPC_LENGTH];
 	unsigned long address = 0, words = 2;
 	uint32_t password = 0;
-	int bank = NUR_BANK_USER, epcLen, dataLen, rc;
+	uint16_t wordsRead = 0;
+	int bank = NUR_BANK_USER, epcLen, dataLen = 0, rc;
 	int isRead = strcmp(cmd, "read") == 0, isWriteEpc = strcmp(cmd, "write-epc") == 0;
 
 	if (!nur_sample_parse(argc, argv, usage, &opts))
@@ -85,18 +66,23 @@ int main(int argc, char **argv)
 		fprintf(stderr, "First argument must be read, write-epc or write (see --help)\n");
 		return EXIT_FAILURE;
 	}
-	epcLen = nur_arg_hex(argc, argv, "--epc", epc, sizeof(epc));
-	dataLen = nur_arg_hex(argc, argv, "--data", data, sizeof(data));
-	if (epcLen <= 0 || dataLen < 0 ||
-	    !nur_arg_bank(argc, argv, "--bank", &bank) ||
+	epcLen = nur_arg_epc(argc, argv, epc);
+	if (epcLen < 0 || !nur_arg_bank(argc, argv, "--bank", &bank) ||
 	    !nur_arg_uint(argc, argv, "--address", 0xFFFFFFFFUL, &address) ||
 	    !nur_arg_uint(argc, argv, "--words", 255, &words) ||
-	    !nur_arg_password(argc, argv, &password)) {
-		if (epcLen == 0)
-			fprintf(stderr, "--epc is required: the tag operation must target one known tag\n");
+	    !nur_arg_password(argc, argv, &password))
+		return EXIT_FAILURE;
+	if (isWriteEpc)
+		dataLen = nur_arg_hex(argc, argv, "--data", newEpc, sizeof(newEpc));
+	else if (!isRead)
+		dataLen = nur_arg_hex(argc, argv, "--data", gWrite.wb.data, 244); /* API limit: 244 bytes */
+	if (dataLen < 0)
+		return EXIT_FAILURE; /* nur_arg_hex already explained why */
+	if (isRead && words == 0) {
+		fprintf(stderr, "--words must be 1-255\n");
 		return EXIT_FAILURE;
 	}
-	if (!isRead && (dataLen == 0 || dataLen % 2 != 0)) {
+	if (!isRead && (dataLen <= 0 || dataLen % 2 != 0)) {
 		/* The API also checks this (NUR_ERROR_NOT_WORD_BOUNDARY), but fail before touching the tag. */
 		fprintf(stderr, "--data must be whole 16-bit words (a multiple of 4 hex digits)\n");
 		return EXIT_FAILURE;
@@ -107,22 +93,43 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 
 	if (isRead) {
-		rc = do_read(hApi, epc, epcLen, password, bank, (uint32_t)address, (unsigned)words);
+		nur_singulate_by_epc(&gRead.flags, &gRead.sb, epc, epcLen);
+		if (password) {
+			gRead.flags |= RW_SEC; /* access the tag with the access password */
+			gRead.passwd = password;
+		}
+		gRead.rb.bank = (uint8_t)bank;
+		gRead.rb.address32 = (uint32_t)address;
+		gRead.rb.wordcount = (uint8_t)words;
+		/* rdBuffer NULL: the data stays in hApi->resp->rawdata; rdBufferLen still caps the count. */
+		rc = NurApiReadTag(hApi, &gRead, NULL, (uint16_t)(words * 2), &wordsRead);
+		if (nur_print_error("NurApiReadTag", rc) == NUR_SUCCESS) {
+			printf("Read %u words: ", wordsRead);
+			nur_print_hex(hApi->resp->rawdata, (size_t)wordsRead * 2);
+			printf("\n");
+		}
 	} else if (isWriteEpc) {
 		/* Writes the new EPC from word 2 of the EPC bank and updates the length bits of the PC
 		   word (word 1), so the EPC may change length. Afterwards the tag answers with the new EPC. */
-		rc = NurApiWriteEPCByEPC(hApi, password, password != 0, epc, (uint32_t)epcLen, data, (uint32_t)dataLen);
+		rc = NurApiWriteEPCByEPC(hApi, password, password != 0, epc, (uint32_t)epcLen, newEpc, (uint32_t)dataLen);
 		if (nur_print_error("NurApiWriteEPCByEPC", rc) == NUR_SUCCESS) {
 			printf("EPC written: ");
-			nur_print_hex(data, (size_t)dataLen);
+			nur_print_hex(newEpc, (size_t)dataLen);
 			printf("\n");
 		}
 	} else {
-		/* Write raw words. NUR_ERROR_G2_TAG_MEM_OVERRUN means the bank is smaller than
-		   address + length (or does not exist, e.g. no USER memory on this chip). */
-		rc = NurApiWriteTagByEPC(hApi, password, password != 0, epc, (uint32_t)epcLen,
-		                         (uint8_t)bank, (uint32_t)address, dataLen, data);
-		if (nur_print_error("NurApiWriteTagByEPC", rc) == NUR_SUCCESS)
+		nur_singulate_by_epc(&gWrite.flags, &gWrite.sb, epc, epcLen);
+		if (password) {
+			gWrite.flags |= RW_SEC;
+			gWrite.passwd = password;
+		}
+		gWrite.wb.bank = (uint8_t)bank;
+		gWrite.wb.address32 = (uint32_t)address;
+		gWrite.wb.wordcount = (uint8_t)(dataLen / 2);
+		/* NUR_ERROR_G2_TAG_MEM_OVERRUN means the bank is smaller than address + length
+		   (or does not exist, e.g. no USER memory on this chip). */
+		rc = NurApiWriteTag(hApi, &gWrite);
+		if (nur_print_error("NurApiWriteTag", rc) == NUR_SUCCESS)
 			printf("Wrote %d words to bank %d at word %lu\n", dataLen / 2, bank, address);
 	}
 
