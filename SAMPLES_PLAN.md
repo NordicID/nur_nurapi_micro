@@ -120,10 +120,10 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [x] **P7.2** Remove the `NUR_BUILD_TOOLS` option and any remaining `tools/` references from CMake and docs.
 
 ## Phase 8 - CI and release
-- [ ] **P8.1** `ci.yml`: replace WinMicroTest jobs with root CMake builds: ubuntu gcc, ubuntu clang, MinGW cross
+- [x] **P8.1** `ci.yml`: replace WinMicroTest jobs with root CMake builds: ubuntu gcc, ubuntu clang, MinGW cross
   (ubuntu); no MSVC job; keep library-only matrix and version check; add `mcu_template` arm-none-eabi job.
-- [ ] **P8.2** Add a CMake toolchain file `cmake/mingw-w64-x86_64.cmake` for the MinGW job.
-- [ ] **P8.3** `release.yml`: attach the sample binaries for `win64` and `linux-x86_64` (zip/tar.gz) instead of `uAPITest.exe`;
+- [x] **P8.2** Add a CMake toolchain file `cmake/mingw-w64-x86_64.cmake` for the MinGW job.
+- [x] **P8.3** `release.yml`: attach the sample binaries for `win64` and `linux-x86_64` (zip/tar.gz) instead of `uAPITest.exe`;
   include `examples/` in the source archive; update `SHA256SUMS`.
 
 **Done when:** CI is green on all jobs for the branch.
