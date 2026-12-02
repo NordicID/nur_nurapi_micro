@@ -14,18 +14,17 @@ project(NurMicroApi
     VERSION ${_nur_version_MAJOR}.${_nur_version_MINOR}.${_nur_version_PATCH}
     LANGUAGES C)
 
-# Samples and tools are built by default only when this is the top-level project,
+# Samples are built by default only when this is the top-level project,
 # so embedding the library (add_subdirectory/FetchContent) does not pull in the sample config.
 string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}" _nur_is_top_level)
 option(NUR_BUILD_EXAMPLES "Build the console samples under examples/" ${_nur_is_top_level})
-option(NUR_BUILD_TOOLS "Build the tools under tools/" ${_nur_is_top_level})
 
 # Header passed as NUR_INCLUDE_CONFIG to the library *and* everything linking it: NurMicroApi.c
 # includes NurApiConfig.h, but applications only see the defaults block in NurMicroApi.h, so an
 # option set on one side only would silently mismatch.
 set(NUR_CONFIG_HEADER "" CACHE STRING "Header name passed as NUR_INCLUDE_CONFIG (empty = none)")
 set(NUR_CONFIG_DIR "" CACHE PATH "Directory containing NUR_CONFIG_HEADER")
-if(NUR_CONFIG_HEADER STREQUAL "" AND (NUR_BUILD_EXAMPLES OR NUR_BUILD_TOOLS))
+if(NUR_CONFIG_HEADER STREQUAL "" AND NUR_BUILD_EXAMPLES)
     set(NUR_CONFIG_HEADER nur_sample_config.h)
     set(NUR_CONFIG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/examples/common)
 endif()

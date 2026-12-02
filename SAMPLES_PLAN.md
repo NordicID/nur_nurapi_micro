@@ -115,9 +115,9 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
   and size reported (`arm-none-eabi-size`).
 
 ## Phase 7 - Remove WinMicroTest
-- [ ] **P7.1** Delete `WinMicroTest/` entirely (`.sln`, `.vcproj`, `.vcxproj*`, `CMakeLists.txt`, mingw script,
+- [x] **P7.1** Delete `WinMicroTest/` entirely (`.sln`, `.vcproj`, `.vcxproj*`, `CMakeLists.txt`, mingw script,
   `targetver.h`, `SerialTransport.c`, `uAPITest.c`).
-- [ ] **P7.2** Remove the `NUR_BUILD_TOOLS` option and any remaining `tools/` references from CMake and docs.
+- [x] **P7.2** Remove the `NUR_BUILD_TOOLS` option and any remaining `tools/` references from CMake and docs.
 
 ## Phase 8 - CI and release
 - [ ] **P8.1** `ci.yml`: replace WinMicroTest jobs with root CMake builds: ubuntu gcc, ubuntu clang, MinGW cross

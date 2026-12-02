@@ -3,8 +3,7 @@ This is lightweight API implementeation for NUR module.
 It is meant to use with devices with limited resources, such as micro controllers.
 
 # Examples
-* WinMicroTest
-  * Win32 visual studio sample console project provided under WinMicroTest folder. 
+* Console samples for Windows and Linux under [examples/](examples/).
   
 # Porting notes
 
@@ -16,7 +15,7 @@ Provide the transport functions for your platform's physical link (UART, USB or 
 * `TransportWriteDataFunction`
 
 Also assign the `TxBuffer`/`RxBuffer` buffers and their lengths.
-See [WinMicroTest/uAPITest/SerialTransport.c](WinMicroTest/uAPITest/SerialTransport.c) for a Win32 serial example.
+See [examples/common/transport_win32.c](examples/common/transport_win32.c) for a Win32 serial example.
 
 ## Unsolicited notifications
 Set the `UnsolEventHandler` function in `struct NUR_API_HANDLE`, then call `NurApiWaitEvent()` to wait for
