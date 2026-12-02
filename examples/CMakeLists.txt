@@ -23,3 +23,8 @@ function(nur_add_example name source)
     target_link_libraries(example_${name} PRIVATE nur_sample_common)
     nur_strict_warnings(example_${name})
 endfunction()
+
+nur_add_example(connect 01_connect/connect.c)
+nur_add_example(inventory 02_inventory/inventory.c)
+nur_add_example(select 03_select/select.c)
+nur_add_example(inventory_read 04_inventory_read/inventory_read.c)

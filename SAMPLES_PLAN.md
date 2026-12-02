@@ -82,14 +82,14 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 **Done when:** common library builds on Linux and MinGW-w64 with zero warnings.
 
 ## Phase 3 - Basic samples
-- [ ] **P3.1** `examples/01_connect/`: connect, ping, versions, reader info, device caps; prints TX power range.
-- [ ] **P3.2** `examples/02_inventory/`: clear tags, inventory, fetch one by one; `--all` switches to `NurApiFetchTags`
+- [x] **P3.1** `examples/01_connect/`: connect, ping, versions, reader info, device caps; prints TX power range.
+- [x] **P3.2** `examples/02_inventory/`: clear tags, inventory, fetch one by one; `--all` switches to `NurApiFetchTags`
   and the comments explain the memory trade-off.
-- [ ] **P3.3** `examples/03_select/`: `NurApiInventoryEx` with an EPC prefix from `--epc-prefix 30`; explain
+- [x] **P3.3** `examples/03_select/`: `NurApiInventoryEx` with an EPC prefix from `--epc-prefix 30`; explain
   SL flag, session/target, `address = 32` (skip CRC + PC), filter action.
-- [ ] **P3.4** `examples/04_inventory_read/`: EPC + TID in one inventory via `NurApiSetInventoryReadConfig`;
+- [x] **P3.4** `examples/04_inventory_read/`: EPC + TID in one inventory via `NurApiSetInventoryReadConfig`;
   always restores the previous config, also on error.
-- [ ] **P3.5 (manual)** Run 01-04 against a reader on Windows and Linux.
+- [~] **P3.5 (manual)** Run 01-04 against a reader on Windows and Linux. (Windows: done on COM7, 2026-12-02. Linux: pending.)
 
 ## Phase 4 - Tag access samples
 - [ ] **P4.1** `examples/05_tag_memory/`: subcommands `read`, `write-epc`, `write-user`; singulation by `--epc`,

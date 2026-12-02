@@ -65,4 +65,8 @@ void nur_print_hex(const uint8_t *data, size_t len);
 /* Print one inventoried tag on a line: antenna, RSSI, EPC and any data read with it. */
 void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag);
 
+/* Call right after a successful NurApiInventory/NurApiInventoryEx: prints the inventory summary,
+   then fetches and prints the tags one at a time (as in 02_inventory). Returns an API error code. */
+int nur_print_inventory(struct NUR_API_HANDLE *hApi);
+
 #endif

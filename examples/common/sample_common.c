@@ -208,3 +208,22 @@ void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag)
 	}
 	printf("\n");
 }
+
+static int print_tag_cb(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
+{
+	(void)hApi;
+	nur_print_tag(tag);
+	return NUR_SUCCESS;
+}
+
+int nur_print_inventory(struct NUR_API_HANDLE *hApi)
+{
+	struct NUR_CMD_INVENTORY_RESP *inv = &hApi->resp->inventory;
+	int tagCount = inv->numTagsMem, n, rc = NUR_SUCCESS;
+
+	printf("Inventory: %u tags found, %d in module memory, %u rounds, Q %u\n",
+	       inv->numTagsFound, tagCount, inv->roundsDone, inv->Q);
+	for (n = 0; n < tagCount && rc == NUR_SUCCESS; n++)
+		rc = nur_print_error("NurApiFetchTagAt", NurApiFetchTagAt(hApi, 1, n, print_tag_cb));
+	return rc;
+}
