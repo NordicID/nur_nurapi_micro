@@ -11,7 +11,7 @@ explains what it shows, which API calls it uses and what it costs in memory.
 | [03_select](03_select/select.c) | Inventory only tags whose EPC starts with a prefix (Gen2 Select) | `NurApiInventoryEx` |
 | [04_inventory_read](04_inventory_read/inventory_read.c) | Read TID/USER memory together with the EPC in one inventory | `NurApiSetInventoryReadConfig` |
 | [05_tag_memory](05_tag_memory/tag_memory.c) | Read any bank, write a new EPC, write raw words | `NurApiReadTag`, `NurApiWriteTag`, `NurApiWriteEPCByEPC` |
-| [06_lock_kill](06_lock_kill/lock_kill.c) | Lock memory, block permalock, kill a tag (asks for `--confirm`) | `NurApiSetLockRaw`, `NurApiPermalock`, `NurApiKillTag` |
+| [06_lock_kill](06_lock_kill/lock_kill.c) | Lock memory, block permalock, kill a tag (changes need `--confirm`) | `NurApiSetLockRaw`, `NurApiPermalock`, `NurApiKillTag` |
 | [07_events](07_events/events.c) | Unsolicited notifications (frequency hops, auto-tune, boot) | `UnsolEventHandler`, `NurApiWaitEvent` |
 | [08_module_setup](08_module_setup/module_setup.c) | Show and change TX level, antennas, AutoTune; tune the antenna | `NurApiGetModuleSetup`, `NurApiSetModuleSetup`, `NurApiTuneAntenna` |
 | [09_fw_update](09_fw_update/fw_update.c) | Switch between application and bootloader; program firmware | `NurApiEnterBoot`, `NurApiProgramApp` |
@@ -29,12 +29,8 @@ Shared code in [common/](common/) is not needed to use the API; it keeps the sam
 Requirements: CMake 3.20 or newer, Ninja (or make) and a C compiler: GCC or Clang on Linux,
 MinGW-w64 GCC on Windows (for example [WinLibs](https://winlibs.com) or MSYS2). MSVC is not supported.
 
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release   # from the repository root
-cmake --build build
-```
-
-The programs are written to `build/examples/` as `example_<name>`. To cross-compile the Windows
+Build from the repository root as shown in the [Quick start](../README.md#quick-start); the
+programs are written to `build/examples/` as `example_<name>`. To cross-compile the Windows
 programs on Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake`
 (needs the `gcc-mingw-w64-x86-64` package).
 
@@ -59,9 +55,10 @@ Finding the port:
 `--baud` is only needed for readers connected through a real UART (default 115200); USB readers
 ignore it.
 
-Samples that change tags or the module are careful about it: `06_lock_kill` and `09_fw_update`
-refuse to do anything permanent without `--confirm`, and `04_inventory_read`, `07_events` and
-`08_module_setup` restore the settings they change (08 only changes them until power-off).
+Samples that change tags or the module are careful about it: nothing permanent happens without
+`--confirm` (`06_lock_kill`, `09_fw_update`, `08_module_setup tune --save`). `04_inventory_read`
+and `07_events` restore the settings they change; `08_module_setup` changes the setup only until
+power-off (it never stores it).
 
 ## Porting to a microcontroller
 
@@ -73,7 +70,8 @@ refuse to do anything permanent without `--confirm`, and `04_inventory_read`, `0
    `-DNUR_INCLUDE_CONFIG=nur_mcu_config.h` and include paths for `source/` and `mcu_template/`.
 3. Replace `on_tag()` in [main.c](mcu_template/main.c) with your application logic.
 
-[nur_mcu_config.h](mcu_template/nur_mcu_config.h) leaves out unused API parts. On a Cortex-M0
-(`-Os`) the library takes about 8 KB of flash with this configuration (about 10 KB with all
-features); the template's buffers take 640 bytes of RAM. Read the buffer-size notes in
+[nur_mcu_config.h](mcu_template/nur_mcu_config.h) leaves out unused API parts. Compiled for
+Cortex-M0 with `arm-none-eabi-gcc -Os`, the library's code is about 8 KB with this configuration
+and about 10 KB with all features (CI's Cortex-M0 job reports the current sizes); the
+template's buffers take 640 bytes of RAM. Read the buffer-size notes in
 `nur_port.c` before sending larger commands.

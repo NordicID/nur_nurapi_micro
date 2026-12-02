@@ -17,9 +17,8 @@ To use the API in your own build, compile [source/NurMicroApi.c](source/NurMicro
 and link the `nurmicroapi` target (samples are then not built).
 
 # Examples
-* [examples/](examples/): console samples for Windows and Linux, one use case each
-  (connect, inventory, select filter, inventory + read, tag memory, lock/kill, events, module
-  setup, firmware update). See [examples/README.md](examples/README.md).
+* [examples/](examples/): console samples for Windows and Linux, one use case each; see
+  [examples/README.md](examples/README.md) for the list, requirements and how to run them.
 * [examples/mcu_template/](examples/mcu_template/): bare-metal starting point for a
   microcontroller, with UART stubs to fill in.
 
@@ -34,10 +33,9 @@ Provide the transport functions for your platform's physical link (UART, USB or 
 
 Also assign the `TxBuffer`/`RxBuffer` buffers and their lengths.
 
-The API has no clock: a timeout passed to it counts calls to the read function, so the read
-function should wait about 1 ms when no data is available. It must also set `*bytesRead`
-(0 on timeout). [examples/common/transport.h](examples/common/transport.h) describes the full
-contract; [transport_win32.c](examples/common/transport_win32.c),
+The read function also acts as the API's clock (wait ~1 ms when no data is available);
+[examples/common/transport.h](examples/common/transport.h) describes the contract.
+[transport_win32.c](examples/common/transport_win32.c),
 [transport_posix.c](examples/common/transport_posix.c) and
 [mcu_template/nur_port.c](examples/mcu_template/nur_port.c) implement it.
 

@@ -25,7 +25,7 @@
  *          the wire, so asking for just what you need keeps commands and responses short.
  * Usage:   example_module_setup --port COM7                              (show setup)
  *          example_module_setup --port COM7 --tx-level 5 --antenna-mask 1 --autotune on
- *          example_module_setup tune --port COM7 --antenna 1 [--save]
+ *          example_module_setup tune --port COM7 --antenna 1 [--save --confirm]
  */
 
 #include <ctype.h>
@@ -41,7 +41,7 @@ static const char *usage = "[tune] --port <port> [options]\n\n"
 	"  --autotune on|off    Re-tune the antenna automatically when reflected power gets worse\n"
 	"                       than --threshold <dBm> (default -10).\n"
 	"  tune --antenna <n>   Tune antenna <n> (1 = first) now; takes up to 25 s.\n"
-	"       --save          Store the tuning result in the module permanently.";
+	"       --save          Store the tuning result in the module permanently (needs --confirm).";
 
 static void print_setup(struct NUR_API_HANDLE *hApi)
 {
@@ -126,6 +126,10 @@ int main(int argc, char **argv)
 	}
 	if ((autotune && strcmp(autotune, "on") != 0 && strcmp(autotune, "off") != 0) || (isTune && antenna == 0)) {
 		fprintf(stderr, "Invalid --autotune (on|off) or --antenna (1-32)\n");
+		return EXIT_FAILURE;
+	}
+	if (isTune && nur_arg_flag(argc, argv, "--save") && !opts.confirm) {
+		fprintf(stderr, "--save stores the tuning result in the module PERMANENTLY. Add --confirm to proceed.\n");
 		return EXIT_FAILURE;
 	}
 
