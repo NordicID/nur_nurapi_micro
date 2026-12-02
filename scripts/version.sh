@@ -3,7 +3,8 @@
 #
 #   scripts/version.sh get              Print the version defined in source/NurMicroApi.h
 #   scripts/version.sh check [TAG]      Verify header, CHANGELOG.md (and TAG, e.g. v0.9.0) agree
-#   scripts/version.sh notes [VERSION]  Print the CHANGELOG.md section for VERSION (default: header version)
+#   scripts/version.sh notes [VERSION]  Print the CHANGELOG.md section for VERSION (default: header version);
+#                                       fails if the section is missing or empty
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,30 +16,31 @@ header_part() {
 }
 
 get_version() {
-	local major minor patch str
+	local major minor patch
 	major="$(header_part MAJOR)"
 	minor="$(header_part MINOR)"
 	patch="$(header_part PATCH)"
-	str="$(sed -nE 's/^#define[[:space:]]+NUR_MICRO_API_VERSION_STR[[:space:]]+"([^"]+)".*/\1/p' "$HEADER")"
 	if [[ -z "$major" || -z "$minor" || -z "$patch" ]]; then
 		echo "error: version macros not found in $HEADER" >&2
-		exit 1
-	fi
-	if [[ "$str" != "$major.$minor.$patch" ]]; then
-		echo "error: NUR_MICRO_API_VERSION_STR \"$str\" does not match $major.$minor.$patch" >&2
 		exit 1
 	fi
 	echo "$major.$minor.$patch"
 }
 
 notes() {
-	local version="$1"
-	awk -v ver="$version" '
-		$0 ~ "^## \\[" ver "\\]" { found = 1; next }
-		found && /^## \[/ { exit }
-		found && /^\[[^]]+\]: / { exit }
-		found { print }
-	' "$CHANGELOG" | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'
+	local version="$1" text
+	# Section body between "## [VERSION]" and the next "## [" heading or link reference,
+	# with leading and trailing blank lines removed.
+	text="$(awk -v head="## [$version]" '
+		index($0, head) == 1 { found = 1; next }
+		found && (/^## \[/ || /^\[[^]]+\]: /) { exit }
+		found { sub(/\r$/, ""); print }
+	' "$CHANGELOG" | sed -e '/./,$!d')"
+	if [[ -z "${text//[[:space:]]/}" ]]; then
+		echo "error: CHANGELOG.md has no non-empty '## [$version]' section" >&2
+		exit 1
+	fi
+	printf '%s\n' "$text"
 }
 
 cmd="${1:-get}"
@@ -48,10 +50,7 @@ case "$cmd" in
 		;;
 	check)
 		version="$(get_version)"
-		if ! grep -qE "^## \[$version\]" "$CHANGELOG"; then
-			echo "error: CHANGELOG.md has no '## [$version]' section" >&2
-			exit 1
-		fi
+		notes "$version" >/dev/null
 		if [[ $# -ge 2 && "$2" != "v$version" ]]; then
 			echo "error: tag '$2' does not match header version 'v$version'" >&2
 			exit 1

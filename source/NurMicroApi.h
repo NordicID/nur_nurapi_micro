@@ -20,9 +20,13 @@
 #define NUR_MICRO_API_VERSION_MAJOR	0
 #define NUR_MICRO_API_VERSION_MINOR	9
 #define NUR_MICRO_API_VERSION_PATCH	0
-#define NUR_MICRO_API_VERSION_STR	"0.9.0"
-/** Version as a single comparable number: 0x00MMmmpp */
-#define NUR_MICRO_API_VERSION		((NUR_MICRO_API_VERSION_MAJOR << 16) | (NUR_MICRO_API_VERSION_MINOR << 8) | NUR_MICRO_API_VERSION_PATCH)
+
+#define _NUR_STRINGIFY(x)	#x
+#define _NUR_XSTRINGIFY(x)	_NUR_STRINGIFY(x)
+/** Version as a string, e.g. "0.9.0" */
+#define NUR_MICRO_API_VERSION_STR	_NUR_XSTRINGIFY(NUR_MICRO_API_VERSION_MAJOR) "." _NUR_XSTRINGIFY(NUR_MICRO_API_VERSION_MINOR) "." _NUR_XSTRINGIFY(NUR_MICRO_API_VERSION_PATCH)
+/** Version as a single comparable number: 0x00MMmmpp (unsigned long: int may be 16 bits on small MCUs) */
+#define NUR_MICRO_API_VERSION		(((unsigned long)NUR_MICRO_API_VERSION_MAJOR << 16) | ((unsigned long)NUR_MICRO_API_VERSION_MINOR << 8) | (unsigned long)NUR_MICRO_API_VERSION_PATCH)
 
 #ifndef _NURAPICONFIG_H_
 	#define HAVE_NUR_MEMSET

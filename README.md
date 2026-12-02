@@ -48,7 +48,7 @@ This project follows [Semantic Versioning](https://semver.org). The current vers
 
 ## Releasing
 1. Move the `[Unreleased]` entries in `CHANGELOG.md` under a new `## [X.Y.Z] - YYYY-MM-DD` heading and update the compare links.
-2. Bump `NUR_MICRO_API_VERSION_MAJOR/MINOR/PATCH` and `NUR_MICRO_API_VERSION_STR` in `source/NurMicroApi.h`.
+2. Bump `NUR_MICRO_API_VERSION_MAJOR/MINOR/PATCH` in `source/NurMicroApi.h`.
 3. Run `scripts/version.sh check` and merge the change to `master`.
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 

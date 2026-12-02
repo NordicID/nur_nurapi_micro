@@ -12,7 +12,16 @@ permissions:
   contents: read
 
 jobs:
+  # Fail fast on a tag that does not match the header/changelog, before the CI matrix runs.
+  verify:
+    name: Verify tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/version.sh check "$GITHUB_REF_NAME"
+
   ci:
+    needs: verify
     uses: ./.github/workflows/ci.yml
 
   release:
@@ -24,35 +33,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify tag matches version
-        run: bash scripts/version.sh check "$GITHUB_REF_NAME"
-
-      - name: Extract release notes
+      - name: Prepare
         run: |
+          echo "VERSION=$(bash scripts/version.sh get)" >> "$GITHUB_ENV"
           bash scripts/version.sh notes > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "error: CHANGELOG.md section for $GITHUB_REF_NAME is empty" >&2
-            exit 1
-          fi
-          cat release-notes.md
-
-      - name: Package sources
-        run: |
-          name="nur_nurapi_micro-${GITHUB_REF_NAME#v}"
-          mkdir -p "dist/$name"
-          cp -r source LICENSE README.md CHANGELOG.md "dist/$name/"
-          (cd dist && zip -qr "$name.zip" "$name" && tar -czf "$name.tar.gz" "$name")
-          (cd dist && sha256sum "$name.zip" "$name.tar.gz" > SHA256SUMS)
 
       - uses: actions/download-artifact@v4
         with:
           name: uAPITest-win64-mingw
           path: dist/uAPITest
 
-      - name: Package WinMicroTest binary
+      - name: Package
         run: |
-          (cd dist/uAPITest && zip -q "../uAPITest-win64-${GITHUB_REF_NAME#v}.zip" uAPITest.exe)
-          (cd dist && sha256sum "uAPITest-win64-${GITHUB_REF_NAME#v}.zip" >> SHA256SUMS)
+          name="nur_nurapi_micro-$VERSION"
+          mkdir -p "dist/$name"
+          cp -r source LICENSE README.md CHANGELOG.md "dist/$name/"
+          cd dist
+          zip -qr "$name.zip" "$name"
+          tar -czf "$name.tar.gz" "$name"
+          (cd uAPITest && zip -q "../uAPITest-win64-$VERSION.zip" uAPITest.exe)
+          sha256sum "$name.zip" "$name.tar.gz" "uAPITest-win64-$VERSION.zip" > SHA256SUMS
 
       - name: Create GitHub release
         env:

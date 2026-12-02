@@ -7,6 +7,11 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# The "ci-" prefix keeps this distinct from the caller's group when run via workflow_call from release.yml.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -27,22 +32,21 @@ jobs:
         include:
           - name: gcc
             cc: gcc
-            packages: gcc
-            flags: -std=c99 -O2
+            flags: -O2
           - name: clang
             cc: clang
-            packages: clang
-            flags: -std=c99 -O2
+            flags: -O2
           - name: arm-none-eabi (Cortex-M0)
             cc: arm-none-eabi-gcc
             packages: gcc-arm-none-eabi
-            flags: -std=c99 -Os -mcpu=cortex-m0 -mthumb
+            flags: -Os -mcpu=cortex-m0 -mthumb
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
+        if: matrix.packages
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
       - name: Compile NurMicroApi
-        run: ${{ matrix.cc }} ${{ matrix.flags }} -Wall -Wextra -Isource -c source/NurMicroApi.c -o NurMicroApi.o
+        run: ${{ matrix.cc }} -std=c99 ${{ matrix.flags }} -Wall -Wextra -Isource -c source/NurMicroApi.c -o NurMicroApi.o
 
   winmicrotest-mingw:
     name: WinMicroTest (MinGW cross)
@@ -50,7 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mingw-w64 cmake ninja-build
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
       - name: Build
         working-directory: WinMicroTest
         run: bash build-x86_64-w64-mingw32-gcc.sh
