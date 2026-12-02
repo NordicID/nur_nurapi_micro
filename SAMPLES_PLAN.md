@@ -99,13 +99,13 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [~] **P4.3 (manual)** Run 05-06 against test tags (use sacrificial tags for kill/permalock). (Windows, 2026-12-02: read, write-epc + restore, write, lock secured/open with access password, kill on sacrificial tag E2806894000040007EA4F458 verified. Block permalock untested: no tag with USER memory available. Linux: pending.)
 
 ## Phase 5 - Module samples
-- [ ] **P5.1** `examples/07_events/`: register `UnsolEventHandler`, enable hop/tune events, run inventories and
+- [x] **P5.1** `examples/07_events/`: register `UnsolEventHandler`, enable hop/tune events, run inventories and
   `NurApiWaitEvent`; restores original opFlags on exit.
-- [ ] **P5.2** `examples/08_module_setup/`: get setup; `--tx-level`, `--antenna-mask`, `tune --antenna N
+- [x] **P5.2** `examples/08_module_setup/`: get setup; `--tx-level`, `--antenna-mask`, `tune --antenna N
   [--autotune]`; prints dBm/mW from device caps.
-- [ ] **P5.3** `examples/09_fw_update/`: `--file app.bin --confirm`; enter boot, program with progress,
+- [x] **P5.3** `examples/09_fw_update/`: `--file app.bin --confirm`; enter boot, program with progress,
   return to app mode; notes USB re-enumeration. Frees buffers on all error paths.
-- [ ] **P5.4 (manual)** Run 07-09 against a reader (firmware update with a known-good image).
+- [~] **P5.4 (manual)** Run 07-09 against a reader (firmware update with a known-good image). (Windows, 2026-12-02: 07 events, 08 show/change/restore setup + tune without save, 09 A<->B mode switch with USB reconnect verified. Firmware programming untested: no image available. Linux: pending.)
 
 ## Phase 6 - MCU porting template
 - [ ] **P6.1** `examples/mcu_template/`: `main.c` + `nur_port.c` with stubbed UART HAL (`uart_write`,

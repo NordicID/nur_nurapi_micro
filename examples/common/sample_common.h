@@ -78,6 +78,9 @@ struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, in
 /* Close the port opened by nur_sample_connect. */
 void nur_sample_disconnect(struct NUR_API_HANDLE *hApi);
 
+/* Sleep for `ms` milliseconds. */
+void nur_sleep_ms(unsigned ms);
+
 /* Print "<what> failed: <message> (<code>)" to stderr when rc is not NUR_SUCCESS. Returns rc. */
 int nur_print_error(const char *what, int rc);
 

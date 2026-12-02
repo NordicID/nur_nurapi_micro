@@ -101,8 +101,13 @@ static int win32_write(struct NUR_API_HANDLE *hApi, uint8_t *buffer, uint32_t bu
 
 	while (total < bufferLen) {
 		DWORD written = 0;
-		if (!WriteFile(port, buffer + total, bufferLen - total, &written, NULL))
-			return is_disconnect_error(GetLastError()) ? NUR_ERROR_TR_NOT_CONNECTED : NUR_ERROR_TRANSPORT;
+		if (!WriteFile(port, buffer + total, bufferLen - total, &written, NULL)) {
+			DWORD err = GetLastError();
+			/* ERROR_SEM_TIMEOUT: the device stopped accepting data (e.g. a hung module). */
+			if (err == ERROR_SEM_TIMEOUT)
+				return NUR_ERROR_TR_TIMEOUT;
+			return is_disconnect_error(err) ? NUR_ERROR_TR_NOT_CONNECTED : NUR_ERROR_TRANSPORT;
+		}
 		if (written == 0)
 			return NUR_ERROR_TR_TIMEOUT;
 		total += written;
