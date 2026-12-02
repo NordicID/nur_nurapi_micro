@@ -1,0 +1,105 @@
+/*
+	Copyright (c) 2026 Nordic ID.
+
+	Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"),
+	to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
+	and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+	The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+	THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+	FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+	WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*/
+
+/*
+ * mcu_template - Minimal bare-metal use of NurMicroApi
+ *
+ * A board-independent starting point for a microcontroller: no OS, no heap, no printf.
+ * It waits for the module to answer, then once a second runs an inventory and fetches the tags
+ * one at a time, and in between handles unsolicited notifications.
+ *
+ * To port: implement the hal_* functions in nur_port.c, compile source/NurMicroApi.c,
+ * nur_port.c and main.c with -DNUR_INCLUDE_CONFIG=nur_mcu_config.h and include paths for
+ * source/ and this directory, and replace on_tag() with what your application does.
+ *
+ * The NUR module's UART default is 115200 8N1 (the baud rate can be changed in the module).
+ */
+
+#include "nur_port.h"
+
+#define INVENTORY_INTERVAL_MS 1000u
+
+static struct NUR_API_HANDLE gApi;
+
+/* Last tag seen; an example of keeping what you need, since hApi->resp is reused by every call. */
+static uint8_t gLastEpc[NUR_MAX_EPC_LENGTH];
+static uint8_t gLastEpcLen;
+static uint32_t gTagsSeen;
+
+/* Called once per fetched tag. Return non-zero to stop fetching. */
+static int on_tag(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
+{
+	uint8_t i;
+
+	(void)hApi;
+	/* Application logic goes here: e.g. compare the EPC against a list, drive a GPIO, queue it. */
+	gLastEpcLen = tag->epcLen <= sizeof(gLastEpc) ? tag->epcLen : (uint8_t)sizeof(gLastEpc);
+	for (i = 0; i < gLastEpcLen; i++)
+		gLastEpc[i] = tag->epcData[i];
+	gTagsSeen++;
+	return NUR_SUCCESS;
+}
+
+/* Called for notifications the module sends on its own (boot, frequency hop, ...). */
+static void on_event(struct NUR_API_HANDLE *hApi)
+{
+	if (hApi->resp->cmd == NUR_NOTIFY_BOOT) {
+		/* The module restarted (e.g. after a brown-out): any runtime setup is gone; redo it here. */
+	}
+}
+
+static void run_inventory(struct NUR_API_HANDLE *hApi)
+{
+	int rc, n, tagCount;
+
+	if (NurApiClearTags(hApi) != NUR_SUCCESS)
+		return;
+	rc = NurApiInventory(hApi, 0); /* 0 = module setup's Q/session/rounds */
+	if (rc != NUR_SUCCESS)
+		return; /* includes NUR_ERROR_NO_TAG: nothing in the field */
+
+	/* Fetching one tag at a time keeps the RX buffer small; see nur_port.c. */
+	tagCount = hApi->resp->inventory.numTagsMem;
+	for (n = 0; n < tagCount; n++) {
+		if (NurApiFetchTagAt(hApi, 1, n, on_tag) != NUR_SUCCESS)
+			break;
+	}
+}
+
+int main(void)
+{
+	struct NUR_API_HANDLE *hApi = &gApi;
+	uint32_t lastInventory;
+
+	/* Board init (clocks, UART, SysTick) goes here. */
+	nur_port_init(hApi);
+	hApi->UnsolEventHandler = on_event;
+
+	/* The module needs a moment after power-up; ping until it answers. */
+	while (NurApiPing(hApi) != NUR_SUCCESS) {
+	}
+
+	lastInventory = hal_millis();
+	for (;;) {
+		/* Unsigned subtraction handles hal_millis() wrap-around. */
+		if ((uint32_t)(hal_millis() - lastInventory) >= INVENTORY_INTERVAL_MS) {
+			lastInventory = hal_millis();
+			run_inventory(hApi);
+		}
+		/* Wait up to ~10 ms for notifications (on_event is called for each); this is also what
+		   paces the loop. Lower it if other work needs more CPU time. */
+		NurApiWaitEvent(hApi, 10);
+		/* Other application work here. */
+	}
+}

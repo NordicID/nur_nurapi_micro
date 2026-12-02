@@ -108,10 +108,10 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [~] **P5.4 (manual)** Run 07-09 against a reader (firmware update with a known-good image). (Windows, 2026-12-02: 07 events, 08 show/change/restore setup + tune without save, 09 A<->B mode switch with USB reconnect verified. Firmware programming untested: no image available. Linux: pending.)
 
 ## Phase 6 - MCU porting template
-- [ ] **P6.1** `examples/mcu_template/`: `main.c` + `nur_port.c` with stubbed UART HAL (`uart_write`,
+- [x] **P6.1** `examples/mcu_template/`: `main.c` + `nur_port.c` with stubbed UART HAL (`uart_write`,
   `uart_read_timeout`, `millis`), static buffers, minimal config header (no error messages, no generic read/write),
   main loop doing ping + inventory. Heavily commented, board independent.
-- [ ] **P6.2** Not part of the host CMake build; compiled in CI with `arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -Os -c`
+- [x] **P6.2** Not part of the host CMake build; compiled in CI with `arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -Os -c`
   and size reported (`arm-none-eabi-size`).
 
 ## Phase 7 - Remove WinMicroTest

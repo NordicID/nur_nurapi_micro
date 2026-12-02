@@ -48,6 +48,23 @@ jobs:
       - name: Compile NurMicroApi
         run: ${{ matrix.cc }} -std=c99 ${{ matrix.flags }} -Wall -Wextra -Isource -c source/NurMicroApi.c -o NurMicroApi.o
 
+  mcu-template:
+    name: MCU template (Cortex-M0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi
+      - name: Compile
+        run: |
+          flags="-std=c99 -Os -mcpu=cortex-m0 -mthumb -ffunction-sections -fdata-sections -DNUR_INCLUDE_CONFIG=nur_mcu_config.h -Isource -Iexamples/mcu_template"
+          mkdir -p obj
+          arm-none-eabi-gcc $flags -Wall -Wextra -Werror -c examples/mcu_template/main.c -o obj/main.o
+          arm-none-eabi-gcc $flags -Wall -Wextra -Werror -c examples/mcu_template/nur_port.c -o obj/nur_port.o
+          arm-none-eabi-gcc $flags -c source/NurMicroApi.c -o obj/NurMicroApi.o
+      - name: Size
+        run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
+
   winmicrotest-mingw:
     name: WinMicroTest (MinGW cross)
     runs-on: ubuntu-latest
