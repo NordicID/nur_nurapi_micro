@@ -72,9 +72,7 @@ int main(int argc, char **argv)
 
 	/* hApi->resp is overwritten by the next call, so take the count out first. */
 	tagCount = hApi->resp->inventory.numTagsMem;
-	printf("Inventory: %u tags found, %d in module memory, %u rounds, Q %u\n",
-	       hApi->resp->inventory.numTagsFound, tagCount,
-	       hApi->resp->inventory.roundsDone, hApi->resp->inventory.Q);
+	nur_print_inventory_summary(&hApi->resp->inventory);
 
 	if (fetchAll) {
 		/* includeMeta: also fetch RSSI, antenna, frequency etc.

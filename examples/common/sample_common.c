@@ -12,6 +12,7 @@
 	WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,29 +52,22 @@ static int missing_value(int argc, char **argv, const char *name)
 
 int nur_sample_parse(int argc, char **argv, const char *usage, struct nur_sample_opts *opts)
 {
-	const char *baud;
-	char *end;
+	unsigned long baud = NUR_SAMPLE_DEFAULT_BAUD;
 
 	if (nur_arg_flag(argc, argv, "--help") || nur_arg_flag(argc, argv, "-h")) {
 		print_usage(argv[0], usage);
 		exit(EXIT_SUCCESS);
 	}
-	if (missing_value(argc, argv, "--port") || missing_value(argc, argv, "--baud"))
+	if (missing_value(argc, argv, "--port") || !nur_arg_uint(argc, argv, "--baud", 4000000UL, &baud))
 		return 0;
+	if (baud == 0) {
+		fprintf(stderr, "Invalid --baud value 0\n");
+		return 0;
+	}
 
 	opts->port = nur_arg_value(argc, argv, "--port");
-	opts->baud = NUR_SAMPLE_DEFAULT_BAUD;
+	opts->baud = (uint32_t)baud;
 	opts->confirm = nur_arg_flag(argc, argv, "--confirm");
-
-	baud = nur_arg_value(argc, argv, "--baud");
-	if (baud) {
-		unsigned long v = strtoul(baud, &end, 10);
-		if (*baud == '\0' || *end != '\0' || v == 0 || v > 4000000UL) {
-			fprintf(stderr, "Invalid --baud value '%s'\n", baud);
-			return 0;
-		}
-		opts->baud = (uint32_t)v;
-	}
 
 	if (!opts->port)
 		opts->port = getenv("NUR_PORT");
@@ -102,6 +96,47 @@ int nur_arg_flag(int argc, char **argv, const char *name)
 		if (strcmp(argv[i], name) == 0)
 			return 1;
 	}
+	return 0;
+}
+
+int nur_arg_uint(int argc, char **argv, const char *name, unsigned long max, unsigned long *value)
+{
+	const char *s = nur_arg_value(argc, argv, name);
+	unsigned long v;
+	char *end;
+
+	if (missing_value(argc, argv, name))
+		return 0;
+	if (!s)
+		return 1;
+	errno = 0;
+	v = strtoul(s, &end, 10);
+	/* strtoul accepts "-1" (wrapping it) and saturates on overflow; reject both. */
+	if (*s < '0' || *s > '9' || *end != '\0' || errno == ERANGE || v > max) {
+		fprintf(stderr, "Invalid %s value '%s' (0-%lu)\n", name, s, max);
+		return 0;
+	}
+	*value = v;
+	return 1;
+}
+
+int nur_arg_bank(int argc, char **argv, const char *name, int *bank)
+{
+	static const char *names[] = { "passwd", "epc", "tid", "user" }; /* index = NUR_BANK_* */
+	const char *s = nur_arg_value(argc, argv, name);
+	int i;
+
+	if (missing_value(argc, argv, name))
+		return 0;
+	if (!s)
+		return 1;
+	for (i = 0; i < 4; i++) {
+		if (strcmp(s, names[i]) == 0) {
+			*bank = i;
+			return 1;
+		}
+	}
+	fprintf(stderr, "Invalid %s value '%s' (passwd, epc, tid or user)\n", name, s);
 	return 0;
 }
 
@@ -216,13 +251,26 @@ static int print_tag_cb(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *
 	return NUR_SUCCESS;
 }
 
-int nur_print_inventory(struct NUR_API_HANDLE *hApi)
+void nur_print_inventory_summary(const struct NUR_CMD_INVENTORY_RESP *inv)
 {
-	struct NUR_CMD_INVENTORY_RESP *inv = &hApi->resp->inventory;
-	int tagCount = inv->numTagsMem, n, rc = NUR_SUCCESS;
+	printf("Inventory: %u tags found, %u in module memory, %u rounds, Q %u\n",
+	       inv->numTagsFound, inv->numTagsMem, inv->roundsDone, inv->Q);
+}
 
-	printf("Inventory: %u tags found, %d in module memory, %u rounds, Q %u\n",
-	       inv->numTagsFound, tagCount, inv->roundsDone, inv->Q);
+int nur_print_inventory(struct NUR_API_HANDLE *hApi, int inventoryRc)
+{
+	int tagCount, n, rc = NUR_SUCCESS;
+
+	if (inventoryRc == NUR_ERROR_NO_TAG) {
+		printf("No tags found\n");
+		return NUR_SUCCESS;
+	}
+	if (nur_print_error("Inventory", inventoryRc) != NUR_SUCCESS)
+		return inventoryRc;
+
+	/* hApi->resp is overwritten by the fetches, so take the count out first. */
+	tagCount = hApi->resp->inventory.numTagsMem;
+	nur_print_inventory_summary(&hApi->resp->inventory);
 	for (n = 0; n < tagCount && rc == NUR_SUCCESS; n++)
 		rc = nur_print_error("NurApiFetchTagAt", NurApiFetchTagAt(hApi, 1, n, print_tag_cb));
 	return rc;

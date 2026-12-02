@@ -18,7 +18,7 @@
  * Shows:   Setting up the API handle and transport, checking the link with a ping, and reading
  *          the firmware versions, reader information and device capabilities.
  * API:     NurApiPing, NurApiGetVersions, NurApiGetReaderInfo, NurApiGetDeviceCaps
- * Memory:  Every response is decoded in place in the RX buffer and exposed through hApi->resp,
+ * Memory:  Every response is decoded into the RX buffer and exposed through hApi->resp,
  *          a union of all response types. It is only valid until the next API call, so copy
  *          out anything you need to keep.
  * Usage:   example_connect --port COM7
@@ -75,7 +75,7 @@ static void print_device_caps(struct NUR_API_HANDLE *hApi)
 	/* TX power is set as an attenuation level: 0 = maximum power, each step lowers it by
 	   txAttnStep dBm. Use these values to convert levels to dBm (see 08_module_setup). */
 	dc = &hApi->resp->devcaps;
-	minTxdBm = dc->maxTxdBm - (int32_t)(dc->txSteps - 1) * dc->txAttnStep;
+	minTxdBm = dc->txSteps ? dc->maxTxdBm - (int32_t)(dc->txSteps - 1) * dc->txAttnStep : dc->maxTxdBm;
 	printf("TX power:             %ld..%ld dBm (max %u mW), %u levels of %ld dB\n",
 	       (long)minTxdBm, (long)dc->maxTxdBm, dc->maxTxmW, dc->txSteps, (long)dc->txAttnStep);
 	printf("Tag buffer:           %u x 96-bit EPC\n", dc->szTagBuffer);

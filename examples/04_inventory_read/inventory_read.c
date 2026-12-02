@@ -22,7 +22,7 @@
  *          NurApiFetchTagAt
  * Memory:  Each tag entry grows by the words read (2 bytes per word); the data follows the
  *          EPC in NUR_IDBUFFER_ENTRY.epcData (dataLen bytes).
- * Usage:   example_inventory_read --port COM7 [--bank tid|user] [--address 0] [--words 4]
+ * Usage:   example_inventory_read --port COM7 [--bank tid] [--address 0] [--words 4]
  */
 
 #include <stdio.h>
@@ -30,36 +30,27 @@
 #include <string.h>
 #include "sample_common.h"
 
-static const char *usage = "--port <port> [--bank tid|user] [--address <word>] [--words <n>]\n\n"
-	"Inventories tags and reads <n> words (default 4) from <bank> (default tid) at word\n"
-	"<address> (default 0) of every tag in the same operation.";
+#define MAX_WORDS (NUR_MAX_IRDATA_LENGTH / 2)
 
-static int parse_uint(const char *s, unsigned long max, unsigned long *out)
-{
-	char *end;
-	if (!s || !*s)
-		return 0;
-	*out = strtoul(s, &end, 10);
-	return *end == '\0' && *out <= max;
-}
+static const char *usage = "--port <port> [--bank <bank>] [--address <word>] [--words <n>]\n\n"
+	"Inventories tags and reads <n> words (default 4) from <bank> (passwd, epc, tid or user;\n"
+	"default tid) at word <address> (default 0) of every tag in the same operation.";
 
 int main(int argc, char **argv)
 {
 	struct nur_sample_opts opts;
 	struct NUR_API_HANDLE *hApi;
 	struct NUR_CMD_IRCONFIG_PARAMS saved, ir;
-	const char *bank = nur_arg_value(argc, argv, "--bank");
-	const char *address = nur_arg_value(argc, argv, "--address");
-	const char *words = nur_arg_value(argc, argv, "--words");
 	unsigned long wAddress = 0, wLength = 4;
-	int rc;
+	int bank = NUR_BANK_TID, rc, restoreRc;
 
-	if (!nur_sample_parse(argc, argv, usage, &opts))
+	if (!nur_sample_parse(argc, argv, usage, &opts) ||
+	    !nur_arg_bank(argc, argv, "--bank", &bank) ||
+	    !nur_arg_uint(argc, argv, "--address", 0xFFFFFFFFUL, &wAddress) ||
+	    !nur_arg_uint(argc, argv, "--words", MAX_WORDS, &wLength))
 		return EXIT_FAILURE;
-	if ((bank && strcmp(bank, "tid") != 0 && strcmp(bank, "user") != 0) ||
-	    (address && !parse_uint(address, 0xFFFFFFFFUL, &wAddress)) ||
-	    (words && (!parse_uint(words, 32, &wLength) || wLength == 0))) {
-		fprintf(stderr, "Invalid --bank, --address or --words (1-32)\n");
+	if (wLength == 0) {
+		fprintf(stderr, "--words must be 1-%d\n", MAX_WORDS);
 		return EXIT_FAILURE;
 	}
 
@@ -71,35 +62,34 @@ int main(int argc, char **argv)
 	rc = NurApiGetInventoryReadConfig(hApi);
 	if (nur_print_error("NurApiGetInventoryReadConfig", rc) != NUR_SUCCESS)
 		goto done;
+	if (hApi->respLen < sizeof(saved)) {
+		fprintf(stderr, "Unexpected inventory read config response (%lu bytes)\n", (unsigned long)hApi->respLen);
+		rc = NUR_ERROR_INVALID_LENGTH;
+		goto done;
+	}
 	saved = hApi->resp->irconfig;
 
 	memset(&ir, 0, sizeof(ir));
 	ir.active = 1;
 	ir.type = 0;    /* 0 = EPC + data; 1 = data only, returned in place of the EPC */
-	ir.bank = (bank && strcmp(bank, "user") == 0) ? NUR_BANK_USER : NUR_BANK_TID;
+	ir.bank = (uint8_t)bank;
 	ir.wAddress = (uint32_t)wAddress;
 	ir.wLength = (uint8_t)wLength;
 	rc = NurApiSetInventoryReadConfig(hApi, &ir);
 	if (nur_print_error("NurApiSetInventoryReadConfig", rc) != NUR_SUCCESS)
 		goto done;
 
-	printf("Reading %lu words from %s word address %lu during inventory\n",
-	       wLength, ir.bank == NUR_BANK_USER ? "USER" : "TID", wAddress);
+	printf("Reading %lu words from bank %d word address %lu during inventory\n", wLength, bank, wAddress);
 
 	rc = NurApiClearTags(hApi);
-	if (nur_print_error("NurApiClearTags", rc) == NUR_SUCCESS) {
-		/* Tags whose read fails (e.g. the bank is shorter than requested) are not reported. */
-		rc = NurApiInventory(hApi, NULL);
-		if (rc == NUR_ERROR_NO_TAG) {
-			printf("No tags found\n");
-			rc = NUR_SUCCESS;
-		} else if (nur_print_error("NurApiInventory", rc) == NUR_SUCCESS) {
-			rc = nur_print_inventory(hApi);
-		}
-	}
+	/* Tags whose read fails (e.g. the bank is shorter than requested) are not reported. */
+	if (nur_print_error("NurApiClearTags", rc) == NUR_SUCCESS)
+		rc = nur_print_inventory(hApi, NurApiInventory(hApi, NULL));
 
 	/* Always restore, also after an error above, so other applications get the setting they expect. */
-	nur_print_error("Restoring inventory read config", NurApiSetInventoryReadConfig(hApi, &saved));
+	restoreRc = nur_print_error("Restoring inventory read config", NurApiSetInventoryReadConfig(hApi, &saved));
+	if (rc == NUR_SUCCESS)
+		rc = restoreRc;
 
 done:
 	nur_sample_disconnect(hApi);

@@ -38,14 +38,18 @@ int main(int argc, char **argv)
 	struct NUR_CMD_INVENTORYEX_PARAMS params;
 	struct NUR_CMD_INVENTORYEX_FILTER *filter;
 	const char *prefix = nur_arg_value(argc, argv, "--epc-prefix");
-	uint8_t mask[31]; /* maskbitlen is 8 bits: at most 255 bits = 31 whole bytes */
 	int maskLen, rc;
 
 	if (!nur_sample_parse(argc, argv, usage, &opts))
 		return EXIT_FAILURE;
-	maskLen = prefix ? nur_hex_to_bin(prefix, mask, sizeof(mask)) : -1;
+
+	/* The filter mask is decoded straight into the parameters (about 0.5 KB: up to 8 filters);
+	   maskbitlen is 8 bits, so a mask is at most 255 bits = 31 whole bytes. */
+	memset(&params, 0, sizeof(params));
+	filter = &params.filters[0];
+	maskLen = prefix ? nur_hex_to_bin(prefix, filter->maskdata, 31) : -1;
 	if (maskLen <= 0) {
-		fprintf(stderr, "--epc-prefix needs 1-%u bytes of hex, e.g. --epc-prefix E280\n", (unsigned)sizeof(mask));
+		fprintf(stderr, "--epc-prefix needs 1-31 bytes of hex, e.g. --epc-prefix E280\n");
 		return EXIT_FAILURE;
 	}
 
@@ -63,35 +67,23 @@ int main(int argc, char **argv)
 		  - the filter sets SL on matching tags and clears it on the others (action 0), and
 		  - the inventory only queries tags with SL set (inventorySelState = SL).
 	*/
-	memset(&params, 0, sizeof(params));
 	params.Q = 0;                               /* 0 = let the module adapt Q to the tag count */
 	params.rounds = 0;                          /* 0 = module default */
-	params.session = NUR_SESSION_S0;            /* S0 flags reset at once, so tags answer again next time */
+	params.session = NUR_SESSION_S0;            /* S0 flags are lost when RF goes off, so tags answer again next inventory */
 	params.inventoryTarget = NUR_INVTARGET_A;   /* query tags whose session flag is A (all tags at rest) */
 	params.inventorySelState = NUR_SELSTATE_SL; /* ...and only those with SL asserted */
 	params.filterCount = 1;
 
-	filter = &params.filters[0];
 	filter->target = NUR_SESSION_SL;            /* the filter modifies the SL flag */
 	filter->action = NUR_FACTION_0;             /* match -> assert SL, no match -> deassert SL */
 	filter->bank = NUR_BANK_EPC;
 	/* EPC bank layout: CRC-16 (bits 0-15), PC word (16-31), then the EPC from bit 32. */
 	filter->address = 32;
 	filter->maskbitlen = (uint8_t)(maskLen * 8);
-	memcpy(filter->maskdata, mask, (size_t)maskLen);
 	filter->truncate = 0;                       /* truncated replies are not supported */
 
 	printf("Select EPC prefix %s\n", prefix);
-	rc = NurApiInventoryEx(hApi, &params);
-	if (rc == NUR_ERROR_NO_TAG) {
-		printf("No matching tags found\n");
-		rc = NUR_SUCCESS;
-		goto done;
-	}
-	if (nur_print_error("NurApiInventoryEx", rc) != NUR_SUCCESS)
-		goto done;
-
-	rc = nur_print_inventory(hApi);
+	rc = nur_print_inventory(hApi, NurApiInventoryEx(hApi, &params));
 
 done:
 	nur_sample_disconnect(hApi);

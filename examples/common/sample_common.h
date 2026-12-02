@@ -43,6 +43,14 @@ const char *nur_arg_value(int argc, char **argv, const char *name);
 /* Nonzero if flag `name` (e.g. "--all") is present. */
 int nur_arg_flag(int argc, char **argv, const char *name);
 
+/* Unsigned decimal option. Leaves *value (the default) unchanged when the option is absent.
+   Returns 0 after printing an error if the value is missing, not a number or above `max`. */
+int nur_arg_uint(int argc, char **argv, const char *name, unsigned long max, unsigned long *value);
+
+/* Memory bank option: passwd, epc, tid or user (NUR_BANK_*). Leaves *bank unchanged when absent.
+   Returns 0 after printing an error for any other value. */
+int nur_arg_bank(int argc, char **argv, const char *name, int *bank);
+
 /* Open the port, set up the API handle with static RX/TX buffers and check that the module answers.
    requireAppMode: fail unless the module runs its application firmware (mode 'A'), which is what
    all RFID operations need; pass 0 only for bootloader work such as firmware updates.
@@ -65,8 +73,12 @@ void nur_print_hex(const uint8_t *data, size_t len);
 /* Print one inventoried tag on a line: antenna, RSSI, EPC and any data read with it. */
 void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag);
 
-/* Call right after a successful NurApiInventory/NurApiInventoryEx: prints the inventory summary,
-   then fetches and prints the tags one at a time (as in 02_inventory). Returns an API error code. */
-int nur_print_inventory(struct NUR_API_HANDLE *hApi);
+/* Print the counters of an inventory response (hApi->resp->inventory). */
+void nur_print_inventory_summary(const struct NUR_CMD_INVENTORY_RESP *inv);
+
+/* Pass the result of NurApiInventory/NurApiInventoryEx: prints the summary, then fetches and
+   prints the tags one at a time (as 02_inventory shows step by step). NUR_ERROR_NO_TAG counts as
+   success with no tags. Returns NUR_SUCCESS or the API error code. */
+int nur_print_inventory(struct NUR_API_HANDLE *hApi, int inventoryRc);
 
 #endif
