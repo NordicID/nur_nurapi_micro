@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: ['**'] # every branch, so work is checked before a PR exists (tags: release.yml)
   pull_request:
   workflow_call:
   workflow_dispatch:
