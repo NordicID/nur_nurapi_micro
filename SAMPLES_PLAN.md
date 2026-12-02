@@ -92,11 +92,11 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 - [~] **P3.5 (manual)** Run 01-04 against a reader on Windows and Linux. (Windows: done on COM7, 2026-12-02. Linux: pending.)
 
 ## Phase 4 - Tag access samples
-- [ ] **P4.1** `examples/05_tag_memory/`: subcommands `read`, `write-epc`, `write-user`; singulation by `--epc`,
+- [x] **P4.1** `examples/05_tag_memory/`: subcommands `read`, `write-epc`, `write-user`; singulation by `--epc`,
   optional `--password`; explains banks, word addressing and word-aligned writes (`NUR_ERROR_*` for alignment).
-- [ ] **P4.2** `examples/06_lock_kill/`: subcommands `lock`, `kill`, `permalock-get`, `permalock-set`; requires
+- [x] **P4.2** `examples/06_lock_kill/`: subcommands `lock`, `kill`, `permalock-get`, `permalock-set`; requires
   `--confirm` for anything that changes the tag; documents lock mask/action bits with a reference to the Gen2 spec section.
-- [ ] **P4.3 (manual)** Run 05-06 against test tags (use sacrificial tags for kill/permalock).
+- [~] **P4.3 (manual)** Run 05-06 against test tags (use sacrificial tags for kill/permalock). (Windows, 2026-12-02: read, write-epc + restore, write, lock secured/open with access password, kill on sacrificial tag E2806894000040007EA4F458 verified. Block permalock untested: no tag with USER memory available. Linux: pending.)
 
 ## Phase 5 - Module samples
 - [ ] **P5.1** `examples/07_events/`: register `UnsolEventHandler`, enable hop/tune events, run inventories and

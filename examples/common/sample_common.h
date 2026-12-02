@@ -51,6 +51,20 @@ int nur_arg_uint(int argc, char **argv, const char *name, unsigned long max, uns
    Returns 0 after printing an error for any other value. */
 int nur_arg_bank(int argc, char **argv, const char *name, int *bank);
 
+/* Hex data option (e.g. --data, --epc). Returns the byte count, 0 when absent,
+   or -1 after printing an error (odd length, not hex, longer than cap). */
+int nur_arg_hex(int argc, char **argv, const char *name, uint8_t *out, size_t cap);
+
+/* --password <8 hex digits>: the 32-bit access/kill password. Returns 1 and sets *password
+   (0 when absent), or 0 after printing an error. */
+int nur_arg_password(int argc, char **argv, uint32_t *password);
+
+/* Singulation: make a tag operation apply only to the tag whose EPC is `epc`. Tag operations
+   (read, write, lock, kill...) go to whichever tag answers first unless singulated, so always
+   singulate in real use. Sets RW_SBP in *flags and fills *sb: EPC bank, bit address 32 (after
+   CRC-16 and PC), mask = the EPC. */
+void nur_singulate_by_epc(uint8_t *flags, struct NUR_SINGULATIONBLOCK *sb, const uint8_t *epc, int epcLen);
+
 /* Open the port, set up the API handle with static RX/TX buffers and check that the module answers.
    requireAppMode: fail unless the module runs its application firmware (mode 'A'), which is what
    all RFID operations need; pass 0 only for bootloader work such as firmware updates.

@@ -140,6 +140,48 @@ int nur_arg_bank(int argc, char **argv, const char *name, int *bank)
 	return 0;
 }
 
+int nur_arg_hex(int argc, char **argv, const char *name, uint8_t *out, size_t cap)
+{
+	const char *s = nur_arg_value(argc, argv, name);
+	int len;
+
+	if (missing_value(argc, argv, name))
+		return -1;
+	if (!s)
+		return 0;
+	len = nur_hex_to_bin(s, out, cap);
+	if (len <= 0) {
+		fprintf(stderr, "Invalid %s value '%s' (hex, 1-%lu bytes)\n", name, s, (unsigned long)cap);
+		return -1;
+	}
+	return len;
+}
+
+int nur_arg_password(int argc, char **argv, uint32_t *password)
+{
+	uint8_t b[4];
+	int len = nur_arg_hex(argc, argv, "--password", b, sizeof(b));
+
+	if (len < 0)
+		return 0;
+	if (len != 0 && len != 4) {
+		fprintf(stderr, "--password must be 8 hex digits, e.g. 12345678\n");
+		return 0;
+	}
+	/* Passwords are written most significant byte first, like they are stored in the tag. */
+	*password = len ? ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3] : 0;
+	return 1;
+}
+
+void nur_singulate_by_epc(uint8_t *flags, struct NUR_SINGULATIONBLOCK *sb, const uint8_t *epc, int epcLen)
+{
+	*flags |= RW_SBP;
+	sb->bank = NUR_BANK_EPC;
+	sb->address32 = 32;
+	sb->maskbitlen = (uint16_t)(epcLen * 8);
+	memcpy(sb->maskdata, epc, (size_t)epcLen);
+}
+
 struct NUR_API_HANDLE *nur_sample_connect(const struct nur_sample_opts *opts, int requireAppMode)
 {
 	struct NUR_API_HANDLE *hApi = &gApi;
