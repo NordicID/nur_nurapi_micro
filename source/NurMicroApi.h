@@ -15,6 +15,15 @@
 #ifndef _NURMICROAPI_H_
 #define _NURMICROAPI_H_ 1
 
+/** NurMicroApi version (Semantic Versioning, https://semver.org).
+ *  Must match the latest released entry in CHANGELOG.md and the release tag (vMAJOR.MINOR.PATCH). */
+#define NUR_MICRO_API_VERSION_MAJOR	0
+#define NUR_MICRO_API_VERSION_MINOR	9
+#define NUR_MICRO_API_VERSION_PATCH	0
+#define NUR_MICRO_API_VERSION_STR	"0.9.0"
+/** Version as a single comparable number: 0x00MMmmpp */
+#define NUR_MICRO_API_VERSION		((NUR_MICRO_API_VERSION_MAJOR << 16) | (NUR_MICRO_API_VERSION_MINOR << 8) | NUR_MICRO_API_VERSION_PATCH)
+
 #ifndef _NURAPICONFIG_H_
 	#define HAVE_NUR_MEMSET
 	#define HAVE_NUR_STRNCPY
