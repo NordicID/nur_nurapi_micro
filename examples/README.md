@@ -56,7 +56,8 @@ Finding the port:
 ignore it.
 
 Samples that change tags or the module are careful about it: nothing permanent happens without
-`--confirm` (`06_lock_kill`, `09_fw_update`, `08_module_setup tune --save`). `04_inventory_read`
+`--confirm` (`05_tag_memory write`/`write-epc`, `06_lock_kill`, `09_fw_update`,
+`08_module_setup tune --save`). `04_inventory_read`
 and `07_events` restore the settings they change; `08_module_setup` changes the setup only until
 power-off (it never stores it).
 

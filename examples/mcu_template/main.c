@@ -51,12 +51,24 @@ static int on_tag(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
 	return NUR_SUCCESS;
 }
 
-/* Called for notifications the module sends on its own (boot, frequency hop, ...). */
+/* Set by on_event when the module restarted; the main loop then redoes the runtime setup. */
+static uint8_t gModuleRebooted;
+
+/* Called for notifications the module sends on its own (boot, frequency hop, ...).
+   It runs inside the API call that received the notification, which may still be in progress,
+   so do not call any NurApi function here (it would overwrite the TX buffer and hApi->resp of
+   that call): record what happened and act on it from the main loop. */
 static void on_event(struct NUR_API_HANDLE *hApi)
 {
-	if (hApi->resp->cmd == NUR_NOTIFY_BOOT) {
-		/* The module restarted (e.g. after a brown-out): any runtime setup is gone; redo it here. */
-	}
+	if (hApi->resp->cmd == NUR_NOTIFY_BOOT)
+		gModuleRebooted = 1; /* e.g. after a brown-out: any runtime setup is gone */
+}
+
+/* Runtime setup that does not survive a module restart (e.g. settings changed with
+   NurApiSetModuleSetup without storing them). Called at start-up and after NUR_NOTIFY_BOOT. */
+static void configure_module(struct NUR_API_HANDLE *hApi)
+{
+	(void)hApi;
 }
 
 static void run_inventory(struct NUR_API_HANDLE *hApi)
@@ -89,9 +101,14 @@ int main(void)
 	/* The module needs a moment after power-up; ping until it answers. */
 	while (NurApiPing(hApi) != NUR_SUCCESS) {
 	}
+	configure_module(hApi);
 
 	lastInventory = hal_millis();
 	for (;;) {
+		if (gModuleRebooted) {
+			gModuleRebooted = 0;
+			configure_module(hApi);
+		}
 		/* Unsigned subtraction handles hal_millis() wrap-around. */
 		if ((uint32_t)(hal_millis() - lastInventory) >= INVENTORY_INTERVAL_MS) {
 			lastInventory = hal_millis();

@@ -59,9 +59,13 @@ application with the same definition, so both see the same options.
   (`NurApiFetchTagAt`) instead of all at once (`NurApiFetchTags`) keeps that small, and a low Q
   value (e.g. 2 or 3) with a higher session (2 or 3) keeps the number of tags per inventory down.
 * The TX buffer must hold the largest command you send; the API does not check its length.
-* If your MCU allows unaligned access to 2-, 4- or 8-byte variables, handling command parameters in packed
-  structures makes the code more readable. On architectures that do not, define `CONFIG_MEMBER_ACCESS` to use
-  byte-by-byte copying.
+* Commands and responses are handled as packed structures, which must match the protocol byte for
+  byte. `source/NurProtocol.h` packs them for GCC-compatible compilers (GCC, Clang, Arm Compiler 6)
+  and on `_WIN32` (`#pragma pack`); with other compilers (e.g. IAR) add your compiler's packing
+  there.
+* On a CPU that cannot do unaligned 2-, 4- or 8-byte accesses, define `CONFIG_MEMBER_ACCESS`: the
+  `GET_*`/`SET_*` accessors then copy those fields byte by byte. Other field accesses stay direct,
+  so this reduces but does not remove unaligned accesses.
 
 # NUR low-level protocol docs
 See [nur_sdk/Embedded MCU](https://github.com/NordicID/nur_sdk/tree/master/embedded).

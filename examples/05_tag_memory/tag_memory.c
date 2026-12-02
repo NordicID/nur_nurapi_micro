@@ -25,8 +25,8 @@
  *          is parsed straight into the parameter struct, so neither is copied. The *ByEPC write
  *          helpers are convenient but build another ~350-byte parameter struct on the stack.
  * Usage:   example_tag_memory read      --port COM7 --epc <hex> --bank tid --address 0 --words 6
- *          example_tag_memory write-epc --port COM7 --epc <hex> --data <new epc hex>
- *          example_tag_memory write     --port COM7 --epc <hex> --bank user --address 0 --data <hex>
+ *          example_tag_memory write-epc --port COM7 --epc <hex> --data <new epc hex> --confirm
+ *          example_tag_memory write     --port COM7 --epc <hex> --bank user --address 0 --data <hex> --confirm
  */
 
 #include <stdio.h>
@@ -36,8 +36,8 @@
 
 static const char *usage = "<read|write-epc|write> --port <port> --epc <hex> [options]\n\n"
 	"  read       Read --words <n> (1-255, default 2) words from --bank at word --address.\n"
-	"  write-epc  Replace the tag's EPC with --data (also updates the EPC length in the PC word).\n"
-	"  write      Write --data (whole words) to --bank at word --address.\n\n"
+	"  write-epc  Replace the tag's EPC with --data and rewrite the PC word (requires --confirm).\n"
+	"  write      Write --data (whole words) to --bank at word --address (requires --confirm).\n\n"
 	"Options:\n"
 	"  --epc <hex>         Current EPC of the target tag (singulation).\n"
 	"  --bank <bank>       passwd, epc, tid or user (default user).\n"
@@ -87,6 +87,11 @@ int main(int argc, char **argv)
 		fprintf(stderr, "--data must be whole 16-bit words (a multiple of 4 hex digits)\n");
 		return EXIT_FAILURE;
 	}
+	if (!isRead && !opts.confirm) {
+		fprintf(stderr, "'%s' changes the tag%s. Add --confirm to proceed.\n", cmd,
+		        !isWriteEpc && bank == NUR_BANK_PASSWD ? " (its kill/access password)" : "");
+		return EXIT_FAILURE;
+	}
 
 	hApi = nur_sample_connect(&opts, 1);
 	if (!hApi)
@@ -109,8 +114,9 @@ int main(int argc, char **argv)
 			printf("\n");
 		}
 	} else if (isWriteEpc) {
-		/* Writes the new EPC from word 2 of the EPC bank and updates the length bits of the PC
-		   word (word 1), so the EPC may change length. Afterwards the tag answers with the new EPC. */
+		/* Writes the new EPC from word 2 of the EPC bank and rewrites the whole PC word (word 1)
+		   as just the new EPC length, so the EPC may change length but the other PC bits (UMI,
+		   XI, NSI/AFI) are cleared. Afterwards the tag answers with the new EPC. */
 		rc = NurApiWriteEPCByEPC(hApi, password, password != 0, epc, (uint32_t)epcLen, newEpc, (uint32_t)dataLen);
 		if (nur_print_error("NurApiWriteEPCByEPC", rc) == NUR_SUCCESS) {
 			printf("EPC written: ");

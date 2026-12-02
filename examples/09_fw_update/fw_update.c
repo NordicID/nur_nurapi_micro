@@ -42,16 +42,19 @@ static const char *usage = "--port <port> (--file <image> --confirm | --mode A|B
 	"  --mode A|B      Only switch to application (A) or bootloader (B) mode.";
 
 /* After a restart, reopen the port until the module answers in the `target` mode. Waiting for
-   the target (not just any answer) matters on a plain UART, where the port stays open and the
-   module may still answer from the old firmware for a moment. Gives up after roughly 15 s. */
+   the target (not just any answer) matters on a plain UART, where the module may still answer
+   from the old firmware for a moment. Gives up after roughly 15 s.
+   The port is closed whenever it is not being used: over USB the module re-enumerates, and on
+   Linux a device that reappears while its old /dev/ttyACM* is still open gets a new name
+   (ttyACM0 -> ttyACM1), so reopening the old name would never succeed. */
 static int reconnect(struct NUR_API_HANDLE *hApi, const struct nur_sample_opts *opts, char target, char *mode)
 {
 	int budgetMs = 15000;
 
+	nur_transport_close(hApi);
 	while (budgetMs > 0) {
 		nur_sleep_ms(500);
 		budgetMs -= 500;
-		nur_transport_close(hApi);
 		if (nur_transport_open(hApi, opts->port, opts->baud) != NUR_SUCCESS)
 			continue;
 		/* NurApiGetMode waits up to its 3 s timeout when the module does not answer yet. */
@@ -61,6 +64,7 @@ static int reconnect(struct NUR_API_HANDLE *hApi, const struct nur_sample_opts *
 		} else {
 			budgetMs -= 3000;
 		}
+		nur_transport_close(hApi);
 	}
 	return NUR_ERROR_TR_NOT_CONNECTED;
 }

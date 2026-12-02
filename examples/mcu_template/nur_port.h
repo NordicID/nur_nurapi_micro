@@ -28,7 +28,9 @@
 /* --- To implement for your board ---------------------------------------------------------- */
 
 /* Send len bytes on the UART connected to the NUR module. Return the number of bytes sent
-   (normally len), or -1 on error. Blocking is fine. */
+   (normally len), or -1 on error. Do not return until all len bytes have been sent or copied
+   elsewhere: the API reuses the same buffer for the response right after this returns, so a
+   DMA or interrupt-driven transfer must either complete first or work from its own copy. */
 int hal_uart_write(const uint8_t *data, uint32_t len);
 
 /* Copy up to maxLen already-received bytes into data. If none are available, wait up to

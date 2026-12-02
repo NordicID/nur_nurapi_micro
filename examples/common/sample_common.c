@@ -45,6 +45,7 @@ static void print_usage(const char *prog, const char *usage)
 	       "  --port <name>   Serial port: COM7 (Windows), /dev/ttyACM0 or /dev/ttyUSB0 (Linux).\n"
 	       "                  Defaults to the NUR_PORT environment variable.\n"
 	       "  --baud <rate>   Baud rate (default %d; ignored by USB-connected readers).\n"
+	       "  --confirm       Allow operations that change tags or the module.\n"
 	       "  --help          Show this help.\n",
 	       NUR_SAMPLE_DEFAULT_BAUD);
 }
