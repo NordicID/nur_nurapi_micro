@@ -1,8 +1,8 @@
 name: CI
 
+# Runs for pull requests, by hand (Actions > CI > Run workflow, any branch) and for release tags
+# through release.yml (workflow_call). Plain branch pushes do not trigger it.
 on:
-  push:
-    branches: ['**'] # every branch, so work is checked before a PR exists (tags: release.yml)
   pull_request:
   workflow_call:
   workflow_dispatch:
