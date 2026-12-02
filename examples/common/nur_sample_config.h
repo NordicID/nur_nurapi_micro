@@ -15,9 +15,8 @@
 /*
 	NurMicroApi build configuration for the host samples and tools.
 
-	Selected with NUR_INCLUDE_CONFIG=nur_sample_config.h, which the root CMakeLists.txt passes to the
-	library *and* to every program linking it, so both sides agree on the enabled features.
-	Everything not set here keeps the defaults from NurApiConfig.h / NurMicroApi.h.
+	Selected via NUR_INCLUDE_CONFIG (see the root CMakeLists.txt). Everything not set here keeps
+	the defaults from NurApiConfig.h / NurMicroApi.h.
 
 	Hosts have memory to spare, so the samples enable the human-readable error messages
 	(NurApiGetErrorMessage). On a small MCU you would normally leave this out to save flash.

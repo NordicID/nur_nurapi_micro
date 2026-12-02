@@ -7,7 +7,10 @@ Replace the monolithic Windows-only `WinMicroTest/uAPITest` with:
 - small, use-case-specific, well documented console samples under `examples/` that build and run on **Windows and Linux**,
 - a bare-metal `mcu_template` showing how to port the API to a microcontroller,
 - the existing interactive test console moved to `tools/nur_console/`, cross-platform and with known bugs fixed,
-- a single CMake build at the repository root, built in CI on Linux (gcc, clang), MinGW, MSVC and arm-none-eabi.
+- a single CMake build at the repository root, built in CI on Linux (gcc, clang), MinGW-w64 (Windows) and arm-none-eabi.
+
+> **Decision (2026-12-02):** MSVC is not supported. Windows builds use MinGW-w64 (CI: cross-compiled on Ubuntu;
+> local: WinLibs GCC). No MSVC-specific flags, defines or project files.
 
 ## Constraints and decisions
 - The library (`source/`) stays platform independent and is not changed except where a bug blocks the samples.
@@ -51,8 +54,8 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
   public include dir `source/`, options `NUR_BUILD_EXAMPLES` (ON) and `NUR_BUILD_TOOLS` (ON).
 - [x] **P1.2** Add `examples/common/nur_sample_config.h` (enables `HAVE_ERROR_MESSAGES`, keeps other defaults) and apply
   `NUR_INCLUDE_CONFIG` to `nurmicroapi` and everything linking it.
-- [x] **P1.3** Warnings: `-Wall -Wextra` (gcc/clang), `/W4` (MSVC) for examples and tools; `-Werror`/`/WX` for
-  examples and tools only (not the library yet).
+- [x] **P1.3** Warnings: `-Wall -Wextra -Werror` (gcc/clang) for examples and tools only
+  (not the library yet).
 - [x] **P1.4** Add `build/` to `.gitignore` if not already covered.
 
 **Done when:** `cmake -S . -B build && cmake --build build` builds the library on Linux and Windows.
@@ -74,7 +77,7 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
   - `nur_print_hex()`, `nur_sleep_ms()`.
 - [ ] **P2.5** Select transport source in CMake by platform (`WIN32` vs `UNIX`); link `ws2_32` only where needed.
 
-**Done when:** common library builds on Linux, MinGW and MSVC with zero warnings.
+**Done when:** common library builds on Linux and MinGW-w64 with zero warnings.
 
 ## Phase 3 - Basic samples
 - [ ] **P3.1** `examples/01_connect/`: connect, ping, versions, reader info, device caps; prints TX power range.
@@ -123,7 +126,7 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 
 ## Phase 8 - CI and release
 - [ ] **P8.1** `ci.yml`: replace WinMicroTest jobs with root CMake builds: ubuntu gcc, ubuntu clang, MinGW cross
-  (ubuntu), MSVC (windows-latest); keep library-only matrix and version check; add `mcu_template` arm-none-eabi job.
+  (ubuntu); no MSVC job; keep library-only matrix and version check; add `mcu_template` arm-none-eabi job.
 - [ ] **P8.2** Add a CMake toolchain file `cmake/mingw-w64-x86_64.cmake` for the MinGW job.
 - [ ] **P8.3** `release.yml`: attach `nur_console` for `win64` and `linux-x86_64` (zip/tar.gz) instead of `uAPITest.exe`;
   include `examples/` in the source archive; update `SHA256SUMS`.
@@ -132,7 +135,7 @@ Comments in the body explain *why* (parameter meaning, Gen2 concepts, memory tra
 
 ## Phase 9 - Documentation
 - [ ] **P9.1** `examples/README.md`: table of samples (what each shows, key API calls), build instructions for
-  Windows (MSVC/MinGW) and Linux, how to find the port name (`COMn`, `/dev/ttyUSB*`, `dialout` group).
+  Windows (MinGW-w64, e.g. WinLibs or MSYS2) and Linux, how to find the port name (`COMn`, `/dev/ttyUSB*`, `dialout` group).
 - [ ] **P9.2** Root `README.md`: replace the WinMicroTest section with Examples / MCU template / Tools; build quick start;
   point Porting notes at `examples/mcu_template/` and `examples/common/transport_*.c`.
 - [ ] **P9.3** Final review of every sample header comment against the convention above.
