@@ -7,39 +7,65 @@ on:
   workflow_call:
   workflow_dispatch:
 
-# The "ci-" prefix keeps this distinct from the caller's group when run via workflow_call from release.yml.
+# The "ci-" prefix keeps this distinct from the caller's group when run via workflow_call from
+# release.yml. Superseded runs are cancelled, except for release tags.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
 
 jobs:
-  version:
-    name: Version consistency
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash scripts/version.sh check
-
-  library:
-    name: Library (${{ matrix.name }})
+  # Root CMake build: library + samples (samples build with -Werror).
+  examples:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: gcc
+          - name: Linux gcc
             cc: gcc
-            flags: -O2
-          - name: clang
+            artifact: examples-linux-x86_64
+          - name: Linux clang
             cc: clang
-            flags: -O2
+          - name: Windows (MinGW-w64)
+            packages: gcc-mingw-w64-x86-64
+            cmake: -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
+            artifact: examples-win64
     steps:
       - uses: actions/checkout@v4
-      - name: Compile NurMicroApi
-        run: ${{ matrix.cc }} -std=c99 ${{ matrix.flags }} -Wall -Wextra -Isource -c source/NurMicroApi.c -o NurMicroApi.o
+      - name: Version consistency
+        if: matrix.cc == 'gcc'
+        run: bash scripts/version.sh check
+      - name: Install toolchain
+        if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+      - name: Library with default configuration
+        if: matrix.cc
+        # The CMake build uses the samples' configuration; also compile all default features.
+        run: ${{ matrix.cc }} -std=c99 -O2 -Wall -Wextra -Isource -c source/NurMicroApi.c -o /tmp/NurMicroApi.o
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc || 'cc' }} # the MinGW toolchain file sets its own compiler
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
+      - name: Build
+        run: cmake --build build
+      - name: Smoke test
+        if: matrix.cc
+        # No reader in CI: check that the programs run and validate their arguments.
+        run: |
+          for exe in build/examples/example_*; do "$exe" --help > /dev/null; done
+          if build/examples/example_connect --port /dev/nonexistent; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        # Only release.yml uses the binaries.
+        if: matrix.artifact && startsWith(github.ref, 'refs/tags/')
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/examples/example_*
+          if-no-files-found: error
+          retention-days: 1
 
   mcu-template:
     name: Cortex-M0 (library + MCU template)
@@ -62,44 +88,3 @@ jobs:
           arm-none-eabi-gcc $mcu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_mcu.o
       - name: Size
         run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # Root CMake build: library + samples (samples build with -Werror).
-  examples:
-    name: Samples (${{ matrix.name }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-x86_64 gcc
-            cc: gcc
-            artifact: examples-linux-x86_64
-          - name: linux-x86_64 clang
-            cc: clang
-          - name: win64 MinGW-w64
-            packages: gcc-mingw-w64-x86-64
-            cmake: -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
-            artifact: examples-win64
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install toolchain
-        if: matrix.packages
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
-      - name: Configure
-        env:
-          CC: ${{ matrix.cc || 'cc' }} # the MinGW toolchain file sets its own compiler
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
-      - name: Build
-        run: cmake --build build
-      - name: Smoke test
-        if: matrix.cc
-        # No reader in CI: check that the programs run and validate their arguments.
-        run: |
-          for exe in build/examples/example_*; do "$exe" --help > /dev/null; done
-          if build/examples/example_connect --port /dev/nonexistent; then exit 1; fi
-      - uses: actions/upload-artifact@v4
-        if: matrix.artifact
-        with:
-          name: ${{ matrix.artifact }}
-          path: build/examples/example_*
-          if-no-files-found: error

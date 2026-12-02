@@ -53,13 +53,10 @@ jobs:
           src="nur_nurapi_micro-$VERSION"
           win="nur_nurapi_micro-examples-$VERSION-win64"
           linux="nur_nurapi_micro-examples-$VERSION-linux-x86_64"
+          # Sources: the tagged tree (tracked files only, .gitattributes line endings applied)
+          git archive --prefix="$src/" -o "dist/$src.zip" HEAD
+          git archive --prefix="$src/" -o "dist/$src.tar.gz" HEAD
           cd dist
-
-          # Sources: library, samples, MCU template and build files
-          mkdir "$src"
-          (cd .. && cp -r source examples cmake scripts CMakeLists.txt LICENSE README.md CHANGELOG.md "dist/$src/")
-          zip -qr "$src.zip" "$src"
-          tar -czf "$src.tar.gz" "$src"
 
           # Sample binaries (artifacts lose the executable bit)
           mv examples-win64 "$win"
