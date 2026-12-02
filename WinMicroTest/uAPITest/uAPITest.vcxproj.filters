@@ -15,7 +15,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\..\source\NurMicroApi.c">
+    <ClCompile Include="..\..\src\NurMicroApi.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="SerialTransport.c">
@@ -26,13 +26,13 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\..\source\NurApiConfig.h">
+    <ClInclude Include="..\..\src\NurApiConfig.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\NurMicroApi.h">
+    <ClInclude Include="..\..\src\NurMicroApi.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\source\NurProtocol.h">
+    <ClInclude Include="..\..\src\NurProtocol.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="targetver.h">
