@@ -12,6 +12,7 @@
 	WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
 
+#include <string.h> /* only needed if HAVE_NUR_MEMSET is undefined (nurMemset -> memset) */
 #include "nur_port.h"
 
 /*
@@ -23,8 +24,10 @@
 	metadata and up to 62 EPC bytes. 512 bytes leaves room for reader info and similar replies.
 
 	TX buffer: holds one outgoing command, and the API also uses it as a staging area for raw
-	received bytes (read in chunks of up to TxBufferLen). Small commands such as ping, inventory
-	and fetch need well under 128 bytes; writes and select filters with long masks need more.
+	received bytes (read in chunks of up to TxBufferLen). Ping, clear, inventory and fetch need
+	under 16 bytes. WARNING: the API does not check TxBufferLen when building a command, so a
+	command larger than this buffer (tag writes, select filters with long masks) overruns it.
+	Size it for the largest command the application sends.
 */
 static uint8_t gRxBuffer[512];
 static uint8_t gTxBuffer[128];
@@ -49,7 +52,7 @@ int hal_uart_read(uint8_t *data, uint32_t maxLen, uint32_t timeoutMs)
 
 uint32_t hal_millis(void)
 {
-	/* e.g. return gSysTickMs; */
+	/* e.g. return gSysTickMs; (while this stub returns 0, main.c never runs an inventory) */
 	return 0;
 }
 
@@ -90,17 +93,11 @@ static int port_read(struct NUR_API_HANDLE *hApi, uint8_t *buffer, uint32_t buff
 
 void nur_port_init(struct NUR_API_HANDLE *hApi)
 {
-	hApi->UserData = 0;
+	nurMemset(hApi, 0, sizeof(*hApi)); /* the library's memset (see nur_mcu_config.h) */
 	hApi->TransportReadDataFunction = port_read;
 	hApi->TransportWriteDataFunction = port_write;
-	hApi->UnsolEventHandler = 0;
-	hApi->UnexpectedCmdHandler = 0;
-	hApi->IgnoredByteHandler = 0;
 	hApi->RxBuffer = gRxBuffer;
 	hApi->RxBufferLen = sizeof(gRxBuffer);
-	hApi->RxBufferUsed = 0;
 	hApi->TxBuffer = gTxBuffer;
 	hApi->TxBufferLen = sizeof(gTxBuffer);
-	hApi->respLen = 0;
-	hApi->resp = 0;
 }

@@ -97,8 +97,9 @@ int main(void)
 			lastInventory = hal_millis();
 			run_inventory(hApi);
 		}
-		/* Wait up to ~10 ms for notifications (on_event is called for each); this is also what
-		   paces the loop. Lower it if other work needs more CPU time. */
+		/* Wait up to ~10 ms for a notification (on_event is called if one completes); this also
+		   paces the loop. Best effort: a notification still arriving when the wait ends is
+		   dropped, so do not rely on seeing every one. */
 		NurApiWaitEvent(hApi, 10);
 		/* Other application work here. */
 	}

@@ -28,9 +28,9 @@
 #undef CONFIG_GENERIC_READ
 #undef CONFIG_GENERIC_WRITE
 
-/* HAVE_ERROR_MESSAGES is not defined: NurApiGetErrorMessage and its string table are left out.
-   HAVE_NUR_MEMSET / HAVE_NUR_MEMCPY / HAVE_NUR_STRNCPY stay defined: the library uses its own
-   small implementations instead of the C library's. Undefine them to use memset/memcpy/strncpy. */
+/* Everything else keeps the defaults; see source/NurApiConfig.h for all options. Notably
+   HAVE_ERROR_MESSAGES stays off (no message strings in flash), and the library uses its own
+   nurMemset/nurMemcpy/nurStrncpy instead of the C library's. */
 
 /* Uncomment if the CPU cannot do unaligned 16/32-bit loads and the compiler does not handle the
    packed protocol structures for you (GCC/Clang do): fields are then read byte by byte. */
