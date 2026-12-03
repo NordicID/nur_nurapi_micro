@@ -24,14 +24,17 @@ Publish developer documentation for NurMicroApi on GitHub Pages, built the same 
     assistants use. It would also add a tool dependency to CI.
   - The doc comments stay in Doxygen syntax (`/** ... @param ... @return ... */`, `/**< ... */`), so Doxygen can still
     read the headers later.
-- **Library code is not changed.** Only comments in `source/*.h` change, and the compiled output must stay byte for
-  byte the same. P1.6 checks this with the `arm-none-eabi-size` output from CI.
+- **Library code is not changed.** Only comments in `source/*.h` change, and declarations may move between
+  sections. The compiled output must stay byte for byte the same. P1.6 checks this by comparing gcc objects locally,
+  and with the `arm-none-eabi-size` output from CI.
 - **Coverage is required.** In the generator, `--check` fails when:
-  - a `NUR_API` function has no doc comment;
+  - a public function (any `NURAPICONV NurApi*` declaration, with or without `NUR_API`) has no doc comment;
   - a function's `@param` names do not match its parameters;
   - an article links to an article that does not exist.
-  - The current state: 33 of the ~45 public functions in `source/NurMicroApi.h` have no doc comment, so the
-    headers are documented first (Phase 1).
+  - The current state: most of the ~58 public functions in `source/NurMicroApi.h` have no doc comment, so the
+    headers are documented first (Phase 1). About 19 of them, for example `NurApiTuneAntenna`, `NurApiEnterBoot`
+    and `NurApiProgramApp`, are declared without the (empty) `NUR_API` macro. The parser keys on `NURAPICONV`
+    instead.
 - **Source of truth:** the version comes from `scripts/version.sh get`, which reads `NUR_MICRO_API_VERSION_*`. It is
   not repeated anywhere else.
 - **The articles use code from the samples** where possible, and every API name they mention must exist. In
@@ -64,11 +67,11 @@ declaration follows):
 ```c
 /** Run one inventory round and store the tags found in the module's tag buffer.
  *
- * Results are in hApi->resp.inventory (tags found, tags in memory, rounds, collisions, Q).
- * No tags is not an error: NUR_SUCCESS with numTagsFound == 0. Fetch the tags with
- * NurApiFetchTags() or NurApiFetchTagAt().
+ * Results are in hNurApi->resp->inventory (tags found, tags in memory, rounds, collisions, Q).
+ * An empty field returns NUR_ERROR_NO_TAG, which callers normally treat as "no tags", not as
+ * a failure. Fetch the tags with NurApiFetchTags() or NurApiFetchTagAt().
  *
- * @param hApi    Handle with transport and buffers set up.
+ * @param hNurApi Handle with transport and buffers set up.
  * @param params  Q, session and rounds; NULL uses the module setup values.
  * @return NUR_SUCCESS or a NUR_ERROR_* code.
  * @sa NurApiInventoryEx(), NurApiClearTags()
@@ -78,10 +81,11 @@ declaration follows):
 The first sentence becomes the summary line in the reference. Say where the result is found (which `hApi->resp.*`
 member, or an output parameter), and whether the function is destructive or changes only volatile (RAM) settings.
 
-- [ ] **P1.1** Add `// --- Section ---` markers to `source/NurMicroApi.h` that group the functions. The generator
+- [x] **P1.1** Add `// --- Section ---` markers to `source/NurMicroApi.h` that group the functions. The generator
   uses them as reference headings: Handle and transport, Connection and module info, Module setup, Inventory, Tag
-  access, Lock / kill / permalock, Events, RF and antenna tuning, Firmware update, Gen2X, Utilities. Move only comments
-  and blank lines; reorder declarations only if a section would otherwise be split.
+  access, Lock, kill and permalock, Events, RF and antenna, GPIO, Gen2X, Diagnostics, Firmware update, Packets,
+  Utilities. Move only comments and blank lines; reorder declarations only if a section would otherwise be split.
+  (GPIO, Diagnostics and Packets were added for functions the original list missed.)
 - [ ] **P1.2** Document the connection and module info functions: `NurApiPing`, `NurApiGetVersions`,
   `NurApiGetReaderInfo`, `NurApiGetDeviceCaps`, `NurApiGetFWINFO`, `NurApiGetRegionInfo`, `NurApiSetBaudrate`,
   `NurApiGetBaudrate`, `NurApiSetupPacket`, `NurApiXchPacket`.
