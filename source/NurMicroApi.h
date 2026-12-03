@@ -1870,7 +1870,7 @@ NUR_API int NURAPICONV NurApiSetupPacket(struct NUR_API_HANDLE *hNurApi, uint8_t
 #ifdef HAVE_ERROR_MESSAGES
 /** Get a description of an error code, e.g. "Transport timeout" for NUR_ERROR_TR_TIMEOUT.
  *
- * Available when HAVE_ERROR_MESSAGES is defined; the strings take some flash.
+ * The message strings take flash.
  *
  * @param error A NUR_ERROR_* code.
  * @return A constant string; "Unknown Error" for unknown codes.
