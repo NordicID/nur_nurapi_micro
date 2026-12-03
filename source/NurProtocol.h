@@ -254,10 +254,10 @@ enum {
 #define ISEL_INVERT (1<<0)
 #define ISEL_64ADDR (1<<1)
 
-#define RW_SEC (1<<0)
-#define RW_SBP (1<<1)
-#define RW_EA1 (1<<2)
-#define RW_EA2 (1<<3)
+#define RW_SEC (1<<0)	/**< Tag access flag: use the access password (passwd). */
+#define RW_SBP (1<<1)	/**< Tag access flag: select the tag with the singulation block (sb). */
+#define RW_EA1 (1<<2)	/**< Tag access flag: 64-bit address in the singulation block. */
+#define RW_EA2 (1<<3)	/**< Tag access flag: 64-bit address in the read or write block. */
 
 #define PACKET_FLAG_UNSOL  (1<<0)
 #define PACKET_FLAG_IRDATA (1<<1)
@@ -519,7 +519,7 @@ struct NUR_SINGULATED_CMD_PARAMS
 /** Parameters of NurApiReadTag(). */
 struct NUR_CMD_READ_PARAMS
 {
-	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint8_t flags;	/**< RW_* bits: RW_SEC, RW_SBP, RW_EA1, RW_EA2. */
 	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
 	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
@@ -529,7 +529,7 @@ struct NUR_CMD_READ_PARAMS
 /** Parameters of NurApiWriteTag(). */
 struct NUR_CMD_WRITE_PARAMS
 {
-	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint8_t flags;	/**< RW_* bits: RW_SEC, RW_SBP, RW_EA1, RW_EA2. */
 	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
 	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
@@ -567,7 +567,7 @@ struct NUR_CMD_LOCK_PARAMS
 /** Parameters of NurApiPermalock(). */
 struct NUR_CMD_PERMALOCK_PARAM
 {
-	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint8_t flags;	/**< RW_* bits: RW_SEC, RW_SBP, RW_EA1, RW_EA2. */
 	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
 	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
@@ -1228,7 +1228,7 @@ struct NUR_CUSTOMHOP_PARAMS_EX
 	uint32_t freqs[NUR_MAX_CUSTOM_FREQS];  /**< Frequencies in kHz. Number of populated antries is stated with the 'count'. */
 } NUR_PACKED;
 
-/** A response or notification in the RX buffer; hApi->resp points to it and it is overwritten by the next call. Which union member is valid depends on the command: see each function. */
+/** A response or notification in the RX buffer; hNurApi->resp points to it and it is overwritten by the next call. Which union member is valid depends on the command: see each function. */
 struct NUR_CMD_RESP
 {
 	uint8_t cmd;	/**< Command code of the response, or NUR_NOTIFY_* for a notification. */
@@ -1263,7 +1263,7 @@ struct NUR_CMD_RESP
 		struct NUR_CMD_DIAG_REPORT_RESP     diagreport;	/**< NUR_NOTIFY_DIAG notification; NurApiDiagGetReport() copies it. */
 		struct NUR_GEN2X_CONFIG gen2x;	/**< NurApiGetGen2XConfig(). */
 
-		uint8_t rawdata[1];	/**< Payload bytes, hApi->respLen of them. */
+		uint8_t rawdata[1];	/**< Payload bytes, hNurApi->respLen of them. */
 	};
 } NUR_PACKED;
 
