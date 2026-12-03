@@ -1365,8 +1365,7 @@ NUR_API int NURAPICONV NurApiStopContinuous(struct NUR_API_HANDLE *hNurApi);
  * address sb.address32 matches sb.maskdata (sb.maskbitlen bits) is accessed; without it, any
  * tag in the field answers. With RW_SEC, params->passwd is used as the access password.
  * The read block params->rb gives bank, word address (address32) and wordcount. The RX buffer
- * must hold wordcount * 2 + 10 bytes. Waits up to DEF_LONG_TIMEOUT. Available when
- * CONFIG_GENERIC_READ is defined.
+ * must hold wordcount * 2 + 10 bytes. Waits up to DEF_LONG_TIMEOUT.
  *
  * @param hNurApi     Handle with transport and buffers set up.
  * @param params      Singulation and read block.
@@ -1389,7 +1388,6 @@ NUR_API int NURAPICONV NurApiReadTag(struct NUR_API_HANDLE *hNurApi, struct NUR_
  * Singulation and password work as in NurApiReadTag(). The write block params->wb gives bank,
  * word address (address32), wordcount (1-127) and the data. The whole command must fit in the
  * TX buffer (about 30 bytes plus the mask and the data). Waits up to DEF_LONG_TIMEOUT.
- * Available when CONFIG_GENERIC_WRITE is defined.
  *
  * @param hNurApi Handle with transport and buffers set up.
  * @param params  Singulation and write block.
@@ -1766,6 +1764,7 @@ int NURAPICONV NurApiEnterBoot(struct NUR_API_HANDLE *hNurApi);
 #define NUR_APP_FIRST_PAGE ((64L * 1024L) / NUR_FLASH_PAGE_SIZE)
 #define NUR_BL_FIRST_PAGE (0)
 
+/** Programming progress, passed to the pProgramProgressFunction callback of NurApiProgramApp(). */
 struct NUR_PRGPROGRESS_DATA
 {
 	int error;			/**< Error code returned from page programming. */

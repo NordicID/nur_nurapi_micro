@@ -180,7 +180,7 @@ After the simplify pass, the errors article moved up to `06-errors.md`, because 
 "Debugging the link" from the protocol article. `--check` also verifies `#anchor` targets of links between articles.
 
 ## Phase 4 - Build the outputs
-- [ ] **P4.1** API Reference rendering, in this order:
+- [x] **P4.1** API Reference rendering, in this order:
   - **API summary table:** function and first sentence, grouped by section.
   - **One heading per function:** `` #### `NurApiInventory(hApi, params)` ``, a C signature block, the description,
     a parameter table, and what the function returns and where the result is found.
@@ -191,24 +191,36 @@ After the simplify pass, the errors article moved up to `06-errors.md`, because 
   - **Configuration macros.**
 
   Keep the headings easy to search, as in the reference: ``Function `X` ``, ``Struct `X` ``, ``Enum `X` ``.
-- [ ] **P4.2** Assemble `nurmicroapi.api.md` with a header (generation time, version, source URL), then the Guide
+- [x] **P4.2** Assemble `nurmicroapi.api.md` with a header (generation time, version, source URL), then the Guide
   (headings moved down two levels), then the API Reference.
-- [ ] **P4.3** Generate `llms.txt`:
+- [x] **P4.3** Generate `llms.txt`:
   - a one-line description, the version, and a link to the full reference;
   - a build and integration snippet;
   - a minimal porting and inventory example in C;
   - key rules: return codes, results in `hApi->resp`, buffer sizing, the shared `NUR_INCLUDE_CONFIG`, and which
     operations are irreversible;
   - a list of functions with their summaries.
-- [ ] **P4.4** Copy `docs/viewer.html` from nur-micro-python-lib. Change the title and product name, and make sure
+- [x] **P4.4** Copy `docs/viewer.html` from nur-micro-python-lib. Change the title and product name, and make sure
   highlight.js highlights `c`, `cmake` and `sh` code blocks.
-- [ ] **P4.5** Generate `index.html` from the reference template. Replace the "Install" panel with an "Integrate"
+- [x] **P4.5** Generate `index.html` from the reference template. Replace the "Install" panel with an "Integrate"
   panel (add the sources, or `add_subdirectory`, and link `nurmicroapi`), and keep the "Using these docs with AI
   assistants" panel. Add links to the release downloads and the examples. Also write `.nojekyll`.
-- [ ] **P4.6** Add `docs/output/` to `.gitignore`.
+- [x] **P4.6** Add `docs/output/` to `.gitignore`.
 
 **Done when:** `python scripts/build_docs.py` writes these four files to `docs/output/`, and the viewer shows the
 generated reference correctly when opened locally through `python -m http.server`.
+
+Notes from the implementation:
+- Function headings are ``#### `NurApiInventory()` `` (the prototype follows in a code block), so anchors stay
+  stable when parameters change.
+- The build fails if any in-page link in the generated file has no matching heading. A render check with the
+  viewer's `marked` 15.0.12 found 2 groups, 35 pages, all 183 tables, and every one of the 504 in-page links
+  resolving. The output was also served with `python -m http.server`. A visual check in a browser is left to a
+  person.
+- `nurmicroapi.api.md` is about 190 KB (about 48k tokens). Structures and enums are about 55 KB of that. Enums
+  marked "Not used by NurMicroApi" are left out. `llms.txt` (13 KB) is the short entry point for agents.
+- `--check` also requires a doc comment on every struct reachable from a public function's parameters, a
+  callback typedef or the response union, which found the undocumented `NUR_PRGPROGRESS_DATA`.
 
 ## Phase 5 - Tests and CI
 - [ ] **P5.1** Add `tests/test_docs.py` (unittest, as in the reference). It checks that:

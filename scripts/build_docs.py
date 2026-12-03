@@ -21,9 +21,13 @@ Standard library only; needs Python 3.8+.
 import argparse
 import ast
 import collections
+import datetime
+import hashlib
+import html
 import operator
 import os
 import re
+import shutil
 import sys
 import textwrap
 
@@ -31,6 +35,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE_DIR = os.path.join(ROOT, "source")
 ARTICLES_DIR = os.path.join(ROOT, "docs", "articles")
 DEFAULT_OUT = os.path.join(ROOT, "docs", "output")
+VIEWER_SRC = os.path.join(ROOT, "docs", "viewer.html")
 
 API_HEADER = "NurMicroApi.h"
 PROTOCOL_HEADER = "NurProtocol.h"
@@ -551,6 +556,24 @@ def check(api):
             problems.append("%s: %s %s mentions %s, which does not exist"
                             % (item.header, item.kind, item.name or "(anonymous)", name))
 
+    # Structures a caller fills in or reads must be documented: those of the public functions'
+    # parameters and of the response union, and the structures they contain.
+    structs = {s.name: s for s in api.of_kind("struct")}
+    todo = [t for f in api.functions for t, _ in f.params]
+    todo += [s for t in api.of_kind("typedef") for s in re.findall(r"struct (\w+)", t.decl)]
+    todo += [m.ctype for m in structs["NUR_CMD_RESP"].members if "no function" not in m.doc]
+    seen = {"NUR_CMD_RESP"}  # its members are filtered above
+    if not structs["NUR_CMD_RESP"].doc.text:
+        problems.append("%s: struct NUR_CMD_RESP has no doc comment" % PROTOCOL_HEADER)
+    while todo:
+        name = re.sub(r"^struct\s+|\s*[*\[].*$", "", todo.pop())
+        if name in seen or name not in structs:
+            continue
+        seen.add(name)
+        if not structs[name].doc.text:
+            problems.append("%s: struct %s has no doc comment" % (structs[name].header, name))
+        todo += [m.ctype for m in structs[name].members]
+
     files = {a.file for a in api.articles}
     anchors = {a.file: heading_slugs(a.markdown) for a in api.articles}
     for a in api.articles:
@@ -565,6 +588,570 @@ def check(api):
         for name in sorted(set(API_NAME.findall(strip_code_blocks(a.markdown))) - names):
             problems.append(where + ": `%s` is not defined in the headers" % name)
     return problems
+
+
+# --- API reference rendering ---------------------------------------------------------------
+
+def code(text):
+    return "`%s`" % text
+
+
+def cell(text):
+    """Text for a Markdown table cell."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def table(headers, rows):
+    out = ["| " + " | ".join(headers) + " |", "|" + " --- |" * len(headers)]
+    out += ["| " + " | ".join(cell(c) for c in row) + " |" for row in rows]
+    return "\n".join(out)
+
+
+def condition_text(conditions):
+    parts = []
+    for c in conditions:
+        if re.match(r"!\w+$", c):
+            parts.append("%s is not defined" % code(c[1:]))
+        elif re.match(r"\w+$", c):
+            parts.append("%s is defined" % code(c))
+        else:
+            parts.append(code("#if " + c))
+    return "Available when " + " and ".join(parts) + "." if parts else ""
+
+
+def value_text(member):
+    """Enum member value: hex for bit flags and large values, decimal otherwise."""
+    if member.value is None:
+        return code(member.expr or "?")
+    expr = member.expr or ""
+    if member.value >= 0 and ("<<" in expr or "0x" in expr.lower() or member.value >= 256):
+        return code("0x%X" % member.value)
+    return code(member.value)
+
+
+class Linker:
+    """Turns API names in doc comment text into Markdown code spans and links."""
+
+    NAME = re.compile(r"""
+        (?P<tagged>\b(?:struct|enum)\s+(?P<tname>NUR_\w+))
+      | (?P<func>\b(?:NurApi\w+|NurCRC16)(?:\(\))?)
+      | (?P<expr>\bh(?:Nur)?Api->[\w>.\[\]-]*\w)
+      | (?P<caps>\b[A-Z][A-Z0-9]*(?:_[A-Za-z0-9]*)+\*?)
+      | (?P<quoted>'[A-Z]')
+    """, re.X)
+
+    def __init__(self, anchors):
+        self.anchors = anchors   # name -> anchor of its reference heading
+
+    def link(self, name, label):
+        anchor = self.anchors.get(name)
+        return "[%s](#%s)" % (code(label), anchor) if anchor else code(label)
+
+    def __call__(self, text):
+        def repl(m):
+            if m.group("tagged"):
+                return self.link(m.group("tname"), " ".join(m.group("tagged").split()))
+            if m.group("func"):
+                name = m.group("func").rstrip("()")
+                if name not in self.anchors:  # e.g. NurApiFetchTagz: leave as text
+                    return m.group(0)
+                return self.link(name, name + "()")
+            if m.group("caps"):
+                return self.link(m.group("caps"), m.group("caps"))
+            return code(m.group(0))
+        text = re.sub(r"@sa\s+", "See also: ", text)  # inline @sa in member comments
+        # Join wrapped comment lines into paragraphs.
+        paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", text) if p.strip()]
+        return "\n\n".join(self.NAME.sub(repl, p) for p in paras)
+
+
+SECTION_TITLE = "Functions: %s"
+
+
+def reference_anchors(api):
+    """Anchors of the reference headings (slug of the heading text)."""
+    anchors = {}
+    for f in api.functions:
+        anchors[f.name] = slug(code(f.name + "()"))
+    for s in reference_structs(api) + [api_handle(api)]:
+        anchors[s.name] = slug(code("struct " + s.name))
+    for e in reference_enums(api):
+        if e.name:
+            anchors[e.name] = slug(code("enum " + e.name))
+    for t in api.of_kind("typedef"):
+        anchors[t.name] = slug(code(t.name))
+    return anchors
+
+
+def api_handle(api):
+    return next(s for s in api.of_kind("struct") if s.name == "NUR_API_HANDLE")
+
+
+def reference_structs(api):
+    """Documented structs, except the handle, which has its own page."""
+    return [s for s in api.of_kind("struct") if s.doc.text and s.name != "NUR_API_HANDLE"]
+
+
+def reference_enums(api):
+    """Documented enums of the API header that this API uses (the protocol header's enums are
+    command codes, rendered separately)."""
+    return [e for e in api.of_kind("enum")
+            if e.doc.text and e.header == API_HEADER and "Not used by NurMicroApi" not in e.doc.text]
+
+
+def render_function(f, link):
+    out = ["#### %s" % code(f.name + "()"), "", "```c\n%s\n```" % f.prototype, ""]
+    if f.conditions:
+        out += [condition_text(f.conditions), ""]
+    out += [link(f.doc.description), ""]
+    if f.doc.params:
+        rows = [(code(c_decl(t, n)), link(text)) for (t, n), (_, text) in zip(f.params, f.doc.params)]
+        out += [table(("Parameter", "Description"), rows), ""]
+    if f.doc.returns:
+        out += ["**Returns:** " + link(f.doc.returns), ""]
+    if f.doc.see:
+        out += ["**See also:** " + ", ".join(link(s) for s in f.doc.see), ""]
+    return out
+
+
+def render_doc(doc, link):
+    """Description and @sa of a struct, enum or typedef."""
+    out = [link(doc.description), ""]
+    if doc.see:
+        out += ["**See also:** " + ", ".join(link(s) for s in doc.see), ""]
+    return out
+
+
+def render_struct(s, link):
+    out = ["#### %s" % code("struct " + s.name), ""]
+    if s.conditions:
+        out += [condition_text(s.conditions), ""]
+    out += render_doc(s.doc, link)
+    rows = [(code(m.name) + (" (union)" if m.in_union else ""), code(m.ctype), link(m.doc))
+            for m in s.members]
+    out += [table(("Member", "Type", "Description"), rows), ""]
+    return out
+
+
+def render_enum(e, link, title=None):
+    out = ["#### %s" % (title or code("enum " + e.name)), ""] + render_doc(e.doc, link)
+    rows = [(code(m.name), value_text(m), link(m.doc)) for m in e.members]
+    if any(m.doc for m in e.members):
+        out += [table(("Name", "Value", "Description"), rows), ""]
+    else:
+        out += [table(("Name", "Value"), [r[:2] for r in rows]), ""]
+    return out
+
+
+def render_api(api):
+    sections = collections.OrderedDict()
+    for f in api.functions:
+        sections.setdefault(f.section, []).append(f)
+    link = Linker(reference_anchors(api))
+
+    out = ["## API Reference", "",
+           "Generated from the headers in `source/`: every public function, the handle, the "
+           "documented structures, enums, error codes, constants and configuration options.", ""]
+
+    out += ["### Function summary", ""]
+    for section, funcs in sections.items():
+        out += ["#### %s" % section, ""]
+        out += [table(("Function", "Description"),
+                      [(link(f.name + "()"), link(f.doc.summary)) for f in funcs]), ""]
+
+    for section, funcs in sections.items():
+        out += ["### " + SECTION_TITLE % section, ""]
+        for f in funcs:
+            out += render_function(f, link)
+
+    out += ["### Handle and callbacks", "",
+            "The application provides the transport functions and the buffers in the handle; "
+            "see [Porting](#porting).", ""]
+    out += render_struct(api_handle(api), link)
+    for t in api.of_kind("typedef"):
+        out += ["#### %s" % code(t.name), "", "```c\n%s\n```" % t.decl, ""] + render_doc(t.doc, link)
+
+    out += ["### Structures", "",
+            "Parameter and response structures. They are packed to match the protocol "
+            "byte for byte; see [Memory and Buffers](#memory-and-buffers).", ""]
+    for s in reference_structs(api):
+        out += render_struct(s, link)
+
+    enums = reference_enums(api)
+    out += ["### Enums", ""]
+    for e in enums:
+        if e.name != "NUR_ERRORCODES":
+            out += render_enum(e, link)
+
+    out += ["### Error codes", "",
+            "Every function returns `NUR_SUCCESS` or one of these codes; see "
+            "[Error Handling](#error-handling).", ""]
+    out += render_enum(next(e for e in enums if e.name == "NUR_ERRORCODES"), link)
+
+    out += ["### Command and notification codes", "",
+            "Command codes for `NurApiXchPacket()`, and the codes of notifications in "
+            "`hApi->resp->cmd` (see [Notifications](#notifications)).", ""]
+    for e in api.of_kind("enum"):
+        if e.header == PROTOCOL_HEADER and e.name is None and e.doc.text:
+            out += render_enum(e, link, title=e.doc.summary.rstrip("."))
+
+    out += ["### Constants", "", "Documented `#define` constants of the headers.", ""]
+    rows = []
+    for d in api.of_kind("define"):
+        if d.doc.text and not d.params:
+            value = code(d.value) if d.value else ""
+            if d.number is not None and d.value and d.value.strip("()") != str(d.number):
+                value += " = %d" % d.number
+            rows.append((code(d.name), value, link(d.doc.text)))
+    out += [table(("Name", "Value", "Description"), rows), ""]
+
+    out += ["### Configuration options", "",
+            "Options of `source/NurApiConfig.h`. Change them in your own header passed in "
+            "`NUR_INCLUDE_CONFIG`; see [Build Configuration](#build-configuration).", ""]
+    rows = [(code(o.name), code(o.value) if o.value else ("defined" if o.enabled else "not defined"),
+             link(o.description)) for o in api.options]
+    out += [table(("Option", "Default", "Description"), rows), ""]
+    return out
+
+
+# --- Guide and the single-file reference ---------------------------------------------------
+
+def demote_headings(md, by):
+    out, fence = [], False
+    for line in md.split("\n"):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"^(#{1,6}) ", line)
+        out.append("#" * min(6, len(m.group(1)) + by) + line[len(m.group(1)):] if m else line)
+    return "\n".join(out)
+
+
+def heading_ids(lines):
+    """[(line index, id)] for every heading, with the viewer's -1, -2 suffixes for repeats."""
+    out, counts, fence = [], {}, False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        m = None if fence else re.match(r"^#{1,6} (.+)$", line)
+        if m:
+            base = slug(m.group(1))
+            n = counts.get(base, 0)
+            counts[base] = n + 1
+            out.append((i, "%s-%d" % (base, n) if n else base))
+    return out
+
+
+API_MD = "nurmicroapi.api.md"
+REPO_URL = "https://github.com/NordicID/nur_nurapi_micro"
+PAGES_URL = "https://nordicid.github.io/nur_nurapi_micro"
+
+
+def build_api_md(api, timestamp):
+    header = [
+        "# NurMicroApi Reference", "",
+        "> Generated: %s  " % timestamp,
+        "> Library version: `%s`  " % api.version,
+        "> Source: %s" % REPO_URL, "",
+        "Single-file reference for NurMicroApi, the C API for Nordic ID NUR UHF RFID modules on "
+        "microcontrollers and other small devices. The **Guide** explains concepts and workflows "
+        "with examples; the **API Reference** lists every public function, structure, enum, error "
+        "code and build option, generated from the headers. Headings are predictable: search for "
+        "``#### `NurApiInventory()` ``, ``#### `struct NUR_API_HANDLE` ``, ``#### `enum NUR_BANK` `` "
+        "or a constant name such as `NUR_ERROR_NO_TAG`.", "",
+        "## Guide", ""]
+    anchors = reference_anchors(api)
+    starts = []  # (file, first line index of the article in the guide)
+    guide = []
+    for a in api.articles:
+        starts.append((a.file, len(header) + len(guide)))
+        md = demote_headings(a.markdown, 2)
+        # Headings keep plain text so that their anchors stay predictable.
+        guide += [line if line.startswith("#") else link_api_names(line, anchors)
+                  for line in md.split("\n")] + [""]
+    lines = header + guide + "\n".join(render_api(api)).split("\n")
+
+    # Rewrite article links to the anchors the headings get in this one file.
+    ids = heading_ids(lines)
+    bounds = starts + [(None, len(header) + len(guide))]
+    local = {}  # (file, slug inside the article) -> id in the whole file
+    for (f, start), (_, end) in zip(bounds, bounds[1:]):
+        for i, hid in ids:
+            if start <= i < end:
+                key = (f, slug(re.match(r"^#+ (.+)$", lines[i]).group(1)))
+                local.setdefault(key, hid)
+                local.setdefault((f, ""), hid)  # the article title
+    text = "\n".join(lines)
+    text = ARTICLE_LINK.sub(lambda m: "](#%s)" % local[(m.group(1), m.group(2) or "")], text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
+    return text, {hid for _, hid in ids}
+
+
+def broken_anchors(md, ids):
+    """In-page links (#x) without a matching heading."""
+    return sorted({a for a in re.findall(r"\]\(#([^)]+)\)", strip_code_blocks(md)) if a not in ids})
+
+
+def link_api_names(md, anchors):
+    """Link backticked API names in the guide to their reference headings."""
+    def repl(m):
+        name = re.sub(r"^(?:struct|enum) |\(\)$", "", m.group(1))
+        return "[%s](#%s)" % (m.group(0), anchors[name]) if name in anchors else m.group(0)
+    return re.sub(r"(?<!\[)`((?:struct |enum )?(?:NurApi\w+|NurCRC16|NUR_\w+)(?:\(\))?)`(?!\]\()", repl, md)
+
+
+# --- llms.txt and index.html ---------------------------------------------------------------
+
+def build_llms_txt(api):
+    sections = collections.OrderedDict()
+    for f in api.functions:
+        sections.setdefault(f.section, []).append("- `%s` - %s" % (f.prototype, f.doc.summary))
+    functions = "\n\n".join("### %s\n\n%s" % (s, "\n".join(lines)) for s, lines in sections.items())
+    return """# NurMicroApi
+
+> C API for Nordic ID NUR UHF RFID modules on microcontrollers and other small devices. v{version}
+> Plain C99: no OS, no heap, no C library needed. The application provides the serial link and two buffers.
+
+Full single-file reference (guide + API + constants): {pages}/{api_md}
+
+## Integrate
+
+- Compile `source/NurMicroApi.c` with `source/` on the include path, or `add_subdirectory()` this
+  repository in CMake and link the `nurmicroapi` target.
+- Options: your own header passed as `-DNUR_INCLUDE_CONFIG=my_config.h` to the library AND the
+  application (see `source/NurApiConfig.h`).
+
+## Minimal use
+
+```c
+#include "NurMicroApi.h"
+
+static uint8_t rxBuf[512], txBuf[128];
+static struct NUR_API_HANDLE api;
+
+/* Read: return NUR_SUCCESS with *bytesRead > 0, or wait ~1 ms and return NUR_ERROR_TR_TIMEOUT
+   with *bytesRead = 0 (the API counts timeouts in read calls). Write: send all bytes. */
+static int uart_read(struct NUR_API_HANDLE *h, uint8_t *buf, uint32_t len, uint32_t *bytesRead);
+static int uart_write(struct NUR_API_HANDLE *h, uint8_t *buf, uint32_t len, uint32_t *bytesWritten);
+
+static int on_tag(struct NUR_API_HANDLE *h, struct NUR_IDBUFFER_ENTRY *tag)
+{{
+    /* tag->epcData (tag->epcLen bytes), tag->rssi, tag->antennaId; valid only here */
+    return NUR_SUCCESS;
+}}
+
+int read_tags(void)
+{{
+    struct NUR_API_HANDLE *h = &api;
+    int rc, n, count;
+
+    h->TransportReadDataFunction = uart_read;
+    h->TransportWriteDataFunction = uart_write;
+    h->RxBuffer = rxBuf; h->RxBufferLen = sizeof(rxBuf);
+    h->TxBuffer = txBuf; h->TxBufferLen = sizeof(txBuf);
+
+    while (NurApiPing(h) != NUR_SUCCESS) {{ }}
+    NurApiClearTags(h);
+    rc = NurApiInventory(h, NULL);
+    if (rc == NUR_ERROR_NO_TAG) return NUR_SUCCESS;
+    if (rc != NUR_SUCCESS) return rc;
+    count = h->resp->inventory.numTagsMem;
+    for (n = 0; n < count && rc == NUR_SUCCESS; n++)
+        rc = NurApiFetchTagAt(h, 1, n, on_tag);
+    return rc;
+}}
+```
+
+## Key rules
+
+- Every function returns `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code; use the names, not numbers.
+- Results are in `hApi->resp` (a union in the RX buffer); the next call overwrites it.
+- `NUR_ERROR_NO_TAG` from an inventory means an empty field, not a failure.
+- The TX buffer is not bounds-checked: size it for the largest command sent. The RX buffer must
+  hold the largest response; `NurApiFetchTagAt()` needs room for one tag only.
+- Not re-entrant: one call at a time, from one task. Never call NurApi functions from callbacks.
+- Setup changes are volatile until `NurApiStoreCurrentSetup()`.
+- Tag access: singulate with `RW_SBP` and a `NUR_SINGULATIONBLOCK` (EPC bank, bit address 32,
+  mask = EPC); addresses of reads and writes are in 16-bit words.
+- Irreversible: lock with `NUR_LOCK_PERMALOCK`/`NUR_LOCK_PERMAWRITE`, `NurApiKillTag()`,
+  `NurApiPermalock()` with lock set, and `NurApiProgramBootloader()`.
+
+## Functions
+
+{functions}
+
+## Docs
+
+- [{api_md}]({pages}/{api_md}): guide + API reference
+- [Viewer]({pages}/viewer.html): browsable version
+- [Source]({repo}) and [examples]({repo}/tree/master/examples)
+""".format(version=api.version, pages=PAGES_URL, api_md=API_MD, repo=REPO_URL, functions=functions)
+
+
+INDEX_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NurMicroApi Documentation</title>
+<meta name="description" content="Developer documentation for NurMicroApi, a C API for Nordic ID NUR UHF RFID modules on microcontrollers.">
+<link rel="alternate" type="text/markdown" href="{api_md}" title="NurMicroApi reference (Markdown)">
+<style>
+  :root {{
+    --navy: #012169; --navy-hover: #324C86; --accent: #012169; --accent-tint: #DCE9F4;
+    --bg: #f4f5f7; --surface: #ffffff; --border: #e2e4e9; --border-strong: #d0d2d8;
+    --text: #1a1a2e; --text-2: #5a5f72; --muted: #8b8fa3; --code-bg: #eef0f4;
+  }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{
+      --accent: #8fb0e8; --accent-tint: #1c2a47;
+      --bg: #0f1420; --surface: #171d2b; --border: #273046; --border-strong: #34405a;
+      --text: #e6e9f0; --text-2: #aab1c3; --muted: #7d859a; --code-bg: #1f2737;
+    }}
+  }}
+  *, *::before, *::after {{ box-sizing: border-box; }}
+  body {{
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px;
+  }}
+  code, pre {{ font-family: "Cascadia Code", Consolas, Menlo, "Liberation Mono", monospace; font-size: 13px; }}
+  code {{ background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }}
+  a {{ color: var(--accent); }}
+  .topbar {{
+    background: var(--navy); color: #fff; height: 56px; padding: 0 16px;
+    display: flex; align-items: center; gap: 12px;
+  }}
+  .topbar .logo {{ font-weight: 700; font-size: 16px; flex: 1; }}
+  .topbar .logo span {{ font-weight: 400; opacity: .75; margin-left: 6px; font-size: 13px; }}
+  .topbar a {{ color: #fff; text-decoration: none; font-size: 13px; padding: 6px 12px;
+    border: 1px solid rgba(255,255,255,.35); border-radius: 6px; }}
+  .topbar a:hover {{ background: var(--navy-hover); }}
+  .container {{ max-width: 860px; margin: 32px auto; padding: 0 16px; }}
+  h1 {{ font-size: 26px; margin: 0 0 6px; }}
+  h2 {{ font-size: 17px; margin: 0 0 12px; }}
+  .subtitle {{ color: var(--text-2); margin: 0 0 24px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }}
+  .card-row {{
+    display: flex; background: var(--surface); border: 1px solid var(--border);
+    border-top: 3px solid var(--navy); border-radius: 8px; overflow: hidden;
+  }}
+  .card-row:hover {{ border-color: var(--border-strong); border-top-color: var(--accent); }}
+  .card {{ flex: 1; min-width: 0; padding: 14px 16px; text-decoration: none; color: var(--text); }}
+  .card:hover {{ background: var(--accent-tint); }}
+  .card-title {{ font-weight: 600; }}
+  .card-file {{ font-size: 13px; color: var(--muted); }}
+  .dl-btn {{
+    width: 48px; display: flex; align-items: center; justify-content: center;
+    border-left: 1px solid var(--border); color: var(--text-2); text-decoration: none; font-size: 18px;
+  }}
+  .dl-btn:hover {{ background: var(--navy); color: #fff; }}
+  .panel {{
+    margin-top: 24px; padding: 20px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px;
+  }}
+  .panel p {{ margin: 0 0 10px; color: var(--text-2); }}
+  pre {{
+    margin: 0; padding: 12px 14px; background: var(--code-bg); border-radius: 6px;
+    overflow-x: auto; line-height: 1.5;
+  }}
+  pre code {{ background: none; padding: 0; }}
+  table {{ width: 100%; border-collapse: collapse; }}
+  td {{ padding: 8px 10px; vertical-align: top; border-top: 1px solid var(--border); }}
+  tr:first-child td {{ border-top: none; }}
+  td:first-child {{ font-weight: 600; white-space: nowrap; }}
+  td:last-child {{ color: var(--text-2); }}
+  .foot {{ margin-top: 24px; font-size: 12px; color: var(--muted); }}
+  @media (max-width: 600px) {{
+    td {{ display: block; padding: 4px 0; border-top: none; }}
+    tr {{ display: block; padding: 8px 0; border-top: 1px solid var(--border); }}
+    tr:first-child {{ border-top: none; }}
+  }}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">NurMicroApi<span>v{version}</span></div>
+    <a href="{repo}">GitHub</a>
+  </div>
+  <div class="container">
+    <h1>Developer documentation</h1>
+    <p class="subtitle">C API for Nordic ID NUR UHF RFID modules on microcontrollers and other small devices.
+      One self-contained Markdown reference, readable in the viewer or by AI coding assistants.</p>
+    <div class="grid">
+      <div class="card-row">
+        <a class="card" href="viewer.html?doc={api_md}&amp;v={h_api}">
+          <div class="card-title">Guide and API reference</div>
+          <div class="card-file">{api_md}</div>
+        </a>
+        <a class="dl-btn" href="{api_md}?v={h_api}" download title="Download Markdown">&#x2B07;</a>
+      </div>
+      <div class="card-row">
+        <a class="card" href="llms.txt?v={h_llms}">
+          <div class="card-title">Agent manifest</div>
+          <div class="card-file">llms.txt</div>
+        </a>
+        <a class="dl-btn" href="llms.txt?v={h_llms}" download title="Download">&#x2B07;</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Integrate</h2>
+      <p>Compile <code>source/NurMicroApi.c</code> with <code>source/</code> on the include path, or with CMake:</p>
+      <pre><code>add_subdirectory(nur_nurapi_micro)
+target_link_libraries(my_app PRIVATE nurmicroapi)</code></pre>
+      <p style="margin-top:10px">Provide two transport functions and two buffers in <code>struct NUR_API_HANDLE</code>;
+        see <a href="viewer.html?doc={api_md}&amp;v={h_api}#porting">Porting</a>.
+        <a href="{repo}/releases">Releases</a> include the sources and sample programs for Windows and Linux;
+        <a href="{repo}/tree/master/examples">examples/</a> has one sample per use case and a bare-metal MCU template.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Using these docs with AI assistants</h2>
+      <p><code>{api_md}</code> is a single Markdown file designed for direct ingestion by LLM-based coding assistants.</p>
+      <table>
+        <tr><td>Claude Code</td><td>Ask it to fetch <code>{pages}/{api_md}</code>, or add that URL to your project's <code>CLAUDE.md</code> / <code>AGENTS.md</code>.</td></tr>
+        <tr><td>GitHub Copilot</td><td>Type <code>#fetch {pages}/{api_md}</code> in chat, or add the URL to <code>.github/copilot-instructions.md</code>.</td></tr>
+        <tr><td>Cursor / Windsurf</td><td>Download <code>{api_md}</code> into your project and reference it with <code>@file</code> / <code>@docs</code>.</td></tr>
+        <tr><td>Chat assistants</td><td>Upload the file or paste the URL.</td></tr>
+      </table>
+      <p style="margin:10px 0 0"><a href="llms.txt">llms.txt</a> is a short manifest for agent discovery.</p>
+    </div>
+    <p class="foot">Generated {timestamp}</p>
+  </div>
+</body>
+</html>
+"""
+
+
+def content_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print("  %s (%.1f KB)" % (os.path.relpath(path, ROOT), len(text.encode("utf-8")) / 1024))
+
+
+def build(api, out_dir):
+    """Write the outputs; returns a list of problems found in the generated reference."""
+    timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    api_md, ids = build_api_md(api, timestamp)
+    broken = broken_anchors(api_md, ids)
+    if broken:
+        return ["%s: links to missing headings: %s" % (API_MD, ", ".join("#" + a for a in broken))]
+    llms = build_llms_txt(api)
+    os.makedirs(out_dir, exist_ok=True)
+    print("Building docs into %s" % os.path.relpath(out_dir, ROOT))
+    write(os.path.join(out_dir, API_MD), api_md)
+    write(os.path.join(out_dir, "llms.txt"), llms)
+    write(os.path.join(out_dir, "index.html"), INDEX_HTML.format(
+        version=html.escape(api.version), api_md=API_MD, repo=REPO_URL, pages=PAGES_URL,
+        h_api=content_hash(api_md), h_llms=content_hash(llms), timestamp=timestamp))
+    shutil.copyfile(VIEWER_SRC, os.path.join(out_dir, "viewer.html"))
+    print("  %s (copied)" % os.path.relpath(os.path.join(out_dir, "viewer.html"), ROOT))
+    write(os.path.join(out_dir, ".nojekyll"), "")  # GitHub Pages: serve the files as they are
+    return []
 
 
 # --- Main ----------------------------------------------------------------------------------
@@ -590,8 +1177,11 @@ def main(argv=None):
         print("OK: %d functions, %d articles, version %s"
               % (len(api.functions), len(api.articles), api.version))
         return 0
-    print("Building the outputs is not implemented yet (Phase 4).", file=sys.stderr)
-    return 1
+    problems = build(api, args.out)
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
