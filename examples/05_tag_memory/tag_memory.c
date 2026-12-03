@@ -75,7 +75,7 @@ int main(int argc, char **argv)
 	if (isWriteEpc)
 		dataLen = nur_arg_hex(argc, argv, "--data", newEpc, sizeof(newEpc));
 	else if (!isRead)
-		dataLen = nur_arg_hex(argc, argv, "--data", gWrite.wb.data, 244); /* API limit: 244 bytes */
+		dataLen = nur_arg_hex(argc, argv, "--data", gWrite.wb.data, 244); /* the *ByEPC helpers' limit; NurApiWriteTag takes up to 254 */
 	if (dataLen < 0)
 		return EXIT_FAILURE; /* nur_arg_hex already explained why */
 	if (isRead && words == 0) {

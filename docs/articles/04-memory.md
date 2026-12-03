@@ -24,7 +24,8 @@ The [MCU template](https://github.com/NordicID/nur_nurapi_micro/blob/master/exam
 uses 512 bytes. To keep the RX buffer small, fetch tags one at a time with `NurApiFetchTagAt()`,
 read tag memory in small blocks, and keep the number of tags per inventory down with
 [Select filters](09-select-filters.md) and the session setting (see
-[Inventory](08-inventory.md#q-session-and-rounds)).
+[Inventory](08-inventory.md#q-session-and-rounds)). A low fixed Q (2 or 3) also limits the tags
+read per round, at the cost of more collisions when many tags are in the field.
 
 ## TX buffer
 
@@ -62,7 +63,7 @@ The API's own stack use is small, with two exceptions:
 
 - `NurApiWriteSingulatedTag32()` and the helpers built on it (`NurApiWriteTagByEPC()`,
   `NurApiWriteEPC()`, `NurApiWriteEPCByEPC()`) build a `struct NUR_CMD_WRITE_PARAMS` on the
-  stack: about 400 bytes. They also limit the data to 244 bytes. Fill a static structure and call
+  stack, plus a buffer for the EPC: about 400 bytes. They also limit the data to 244 bytes. Fill a static structure and call
   `NurApiWriteTag()` to avoid both.
 - `NurApiGetReaderInfo()`, `NurApiGetModuleSetup()` and `NurApiSetModuleSetup()` parse into a
   local structure of about 95 to 130 bytes.

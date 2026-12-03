@@ -47,7 +47,7 @@ CONFIG_HEADER = "NurApiConfig.h"
 HEADERS = (PROTOCOL_HEADER, API_HEADER)
 
 # #ifdef names that are header guards or language checks, not configuration options.
-NON_OPTION_GUARDS = re.compile(r"^!?(_\w*|__cplusplus)$")
+NON_OPTION_GUARDS = re.compile(r"^!?_\w*$")
 
 
 # --- Helpers -------------------------------------------------------------------------------
@@ -375,12 +375,10 @@ class Header:
         directive, rest = m.group(1), re.sub(r"/\*.*?\*/|//.*", "", m.group(2), flags=re.S).strip()
         if directive in ("ifdef", "ifndef", "if", "elif"):
             self.tested.update(n for n in re.findall(r"[A-Za-z_]\w*", rest) if n != "defined")
-        if directive == "ifdef":
+        if directive in ("ifdef", "if"):
             stack.append(rest)
         elif directive == "ifndef":
             stack.append("!" + rest)
-        elif directive == "if":
-            stack.append(rest)
         elif directive == "elif" and stack:
             stack[-1] = rest
         elif directive == "else" and stack:
@@ -558,11 +556,10 @@ class Api:
         return self._names
 
 
+# --- Checks --------------------------------------------------------------------------------
+
 # Items the reference is built around; check() reports them missing instead of a traceback.
 REQUIRED = (("struct", "NUR_API_HANDLE"), ("struct", "NUR_CMD_RESP"), ("enum", "NUR_ERRORCODES"))
-
-
-# --- Checks --------------------------------------------------------------------------------
 
 def check(api):
     """List of problems; empty when everything is fine."""
@@ -584,6 +581,10 @@ def check(api):
             problems.append(where + ": @param names %s do not match the parameters %s"
                             % (documented, declared))
         problems += [where + ": @param %s has no description" % n for n, t in f.doc.params if not t.strip()]
+        # The reference leaves the handle parameter out of its tables, so it must say what all say.
+        problems += [where + ": @param %s of the handle must read %r" % (n, HANDLE_PARAM)
+                     for (t, n), (_, text) in zip(f.params, f.doc.params)
+                     if t == "struct NUR_API_HANDLE *" and " ".join(text.split()) != HANDLE_PARAM]
         if f.ret != "void" and not f.doc.returns:
             problems.append(where + ": no @return")
         if not f.doc.description:
@@ -848,7 +849,7 @@ def render_enum(e, link):
 
 
 def define_value(d, api):
-    if d.name.startswith("NUR_MICRO_API_VERSION_STR"):
+    if d.name == "NUR_MICRO_API_VERSION_STR":
         return code('"%s"' % api.version)
     if d.number is None or d.value.strip("()") == str(d.number):
         return code(d.value) if d.value else ""
@@ -942,7 +943,7 @@ def guide_lines(article, link):
 
 
 def build_api_md(api, link, timestamp):
-    """(Markdown text, set of heading ids, problems)."""
+    """(Markdown text, problems)."""
     header = [
         "# NurMicroApi Reference", "",
         "> Generated: %s  " % timestamp,
@@ -1099,10 +1100,18 @@ def content_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
 
+def shown(path):
+    """Path for messages: relative to the repository, or absolute on another Windows drive."""
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+
+
 def write(path, text):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("  %s (%.1f KB)" % (os.path.relpath(path, ROOT), len(text.encode("utf-8")) / 1024))
+    print("  %s (%.1f KB)" % (shown(path), len(text.encode("utf-8")) / 1024))
 
 
 def build(api, out_dir):
@@ -1121,12 +1130,12 @@ def build(api, out_dir):
     except (KeyError, ValueError) as e:
         return ["docs/index.html: bad placeholder %s" % e]
     os.makedirs(out_dir, exist_ok=True)
-    print("Building docs into %s" % os.path.relpath(out_dir, ROOT))
+    print("Building docs into %s" % shown(out_dir))
     write(os.path.join(out_dir, API_MD), api_md)
     write(os.path.join(out_dir, "llms.txt"), llms)
     write(os.path.join(out_dir, "index.html"), index)
     shutil.copyfile(VIEWER_SRC, os.path.join(out_dir, "viewer.html"))
-    print("  %s (copied)" % os.path.relpath(os.path.join(out_dir, "viewer.html"), ROOT))
+    print("  %s (copied)" % shown(os.path.join(out_dir, "viewer.html")))
     write(os.path.join(out_dir, ".nojekyll"), "")  # GitHub Pages: serve the files as they are
     return []
 

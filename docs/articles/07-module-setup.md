@@ -38,10 +38,12 @@ with that:
 - **Store the settings** in the module's non-volatile memory once, after configuring:
 
   ```c
-  rc = NurApiStoreCurrentSetup(hApi, NUR_STORE_RF);   /* or NUR_STORE_ALL */
+  rc = NurApiStoreCurrentSetup(hApi, NUR_STORE_ALL);
   ```
 
-  This writes flash in the module: do not do it on every start-up.
+  The flags select what is stored: `NUR_STORE_RF` the module setup except `opFlags`,
+  `NUR_STORE_OPFLAGS` the `opFlags`, `NUR_STORE_GPIO` the GPIO settings and `NUR_STORE_BAUDRATE`
+  the baud rate. This writes flash in the module: do not do it on every start-up.
 - **Apply them at every start**, and again after `NUR_NOTIFY_BOOT` (see
   [Notifications](12-events.md)). The MCU template does this.
 

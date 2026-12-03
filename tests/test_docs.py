@@ -226,6 +226,7 @@ class ParserTest(unittest.TestCase):
     def test_check_reports_each_problem(self):
         self.assertIn("no doc comment", " ".join(self.problems_about("NurApiUndocumented")))
         self.assertIn("@param", " ".join(self.problems_about("NurApiWrongParams")))
+        self.assertIn("of the handle must read", " ".join(self.problems_about("NurApiWrongParams")))
         self.assertTrue(self.problems_about("mentions NurApiMissing"))
         self.assertTrue(self.problems_about("mentions NUR_NOT_DEFINED"))
         self.assertEqual(self.problems_about("NurApiDoThing"), [])

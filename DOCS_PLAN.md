@@ -279,5 +279,5 @@ and the landing page, viewer, `nurmicroapi.api.md` and `llms.txt` load from `nor
   for a new MCU. Fix any gaps in the docs that this shows.
 
 ## Phase 8 - Before merge
-- [ ] **P8.1** Run the simplify and review pass on the whole branch.
+- [x] **P8.1** Run the simplify and review pass on the whole branch.
 - [ ] **P8.2** Remove this plan file in its own commit.
