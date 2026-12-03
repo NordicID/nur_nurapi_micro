@@ -1191,7 +1191,7 @@ struct NUR_ANTMAP_RESP
 } NUR_PACKED;
 
 /**
- * NUR_NOTIFICATION_HOPEVENT data.
+ * Data of the NUR_NOTIFY_HOPEVENT notification, in hNurApi->resp->hopeventdata.
  */
 struct NUR_HOPEVENT_DATA
 {
@@ -1201,7 +1201,7 @@ struct NUR_HOPEVENT_DATA
 } NUR_PACKED;
 
 /**
- * NUR_NOTIFICATION_TUNEEVENT data.
+ * Data of the NUR_NOTIFY_AUTOTUNE notification, in hNurApi->resp->tuneeventdata.
  */
 struct NUR_TUNEEVENT_DATA
 {

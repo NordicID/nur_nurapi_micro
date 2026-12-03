@@ -112,7 +112,7 @@ member, or an output parameter), and whether the function is destructive or chan
 `--check` enforces this.
 
 ## Phase 2 - Header parser and `--check`
-- [ ] **P2.1** Add `scripts/build_docs.py` with a header model. The parser reads:
+- [x] **P2.1** Add `scripts/build_docs.py` with a header model. The parser reads:
   - **functions:** `NUR_API <ret> NURAPICONV Name(...)`, including multi-line parameter lists, with the doc comment
     directly above and the nearest `// ---` section;
   - **enums:** name, doc comment, and each member's value and `/**<` comment;
@@ -122,10 +122,14 @@ member, or an output parameter), and whether the function is destructive or chan
 
   Strip the copyright block. Turn Doxygen tags into Markdown: `@param` into a table, `@return` and `@sa` into links
   to reference anchors.
-- [ ] **P2.2** Add the `--check` mode: missing doc comments, `@param` mismatches and article checks. It exits with a
+- [x] **P2.2** Add the `--check` mode: missing doc comments, `@param` mismatches and article checks. It exits with a
   non-zero status and lists every problem, not only the first one.
-- [ ] **P2.3** Have `--check` read the version through the same parser that `scripts/version.sh` uses. It fails if the
+- [x] **P2.3** Have `--check` read the version through the same parser that `scripts/version.sh` uses. It fails if the
   header has no version macros.
+  (Done with the same regular expression as `version.sh`, so it also runs on Windows without bash; the tests in P5
+  compare the two where bash is available. `--check` also fails when a doc comment names a function or `NUR_*`
+  identifier the headers do not define. That caught 54 references copied from the full NurApi, for example
+  `NurApiSetLock()` and `struct NUR_MODULESETUP`, which were fixed in the headers.)
 
 **Done when:** `python scripts/build_docs.py --check` prints `OK` on the Phase 1 headers, and fails as expected when a
 doc comment is temporarily removed.

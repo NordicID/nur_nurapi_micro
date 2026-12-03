@@ -180,8 +180,7 @@ enum NUR_BAUDRATE
 };
 
 /**
- * Log levels
- * @sa NurApiSetLogLevel(), NurApiGetLogLevel()
+ * Log levels of the full NurApi. Not used by NurMicroApi.
  */
 enum NUR_LOG
 {
@@ -193,8 +192,7 @@ enum NUR_LOG
 };
 
 /**
-  * Filter types for Broadcast messaging
-  * @sa NurApiSendBroadcast()
+  * Filter types for broadcast messaging of the full NurApi. Not used by NurMicroApi.
 */
 enum NUR_BC_FILTER_TYPE
 {
@@ -211,8 +209,7 @@ enum NUR_BC_FILTER_TYPE
 };
 
 /**
-  * Filter operations for Broadcast messaging
-  * @sa NurApiSendBroadcast()
+  * Filter operations for broadcast messaging of the full NurApi. Not used by NurMicroApi.
 */
 enum NUR_BC_FILTER_OP
 {
@@ -222,12 +219,11 @@ enum NUR_BC_FILTER_OP
 };
 
 /**
-  * Broadcast commands.
-  * @sa NurApiSendBroadcast(), NUR_NOTIFICATION_DEVSEARCH, NUR_NETDEV_INFO
+  * Broadcast commands of the full NurApi. Not used by NurMicroApi.
 */
 enum NUR_BC_CMD
 {
-	NUR_BC_GET_DEV_INFO	= 1,	/**< Request for device info. Sampo response with notification NUR_NOTIFICATION_DEVSEARCH*/
+	NUR_BC_GET_DEV_INFO	= 1,	/**< Request for device info. Sampo responds with a device search notification. */
 	NUR_BC_GET_ETHCONFIG,		/**< NOT USED */
 	NUR_BC_GET_GPIO,			/**< NOT USED */
 	NUR_BC_SET_ETHCONFIG,		/**< Set Ethernet configuration */
@@ -236,7 +232,7 @@ enum NUR_BC_CMD
 
 /**
 	* Transport method when sending ethernet configuration to device.
-	* See Struct NUR_ETHDEV_CONFIG
+	* Not used by NurMicroApi.
 */
 enum NUR_SETCONFIG_TRANSPORT_METHOD
 {
@@ -258,8 +254,8 @@ enum NUR_BANK
 };
 
 /**
- * Action parameter for NurApiSetLock() and NurApiSetLockByEPC() functions.
- * @sa NurApiSetLock(), NurApiSetLockByEPC()
+ * Lock state of a memory area: the 2-bit action value per area of NurApiSetLockRaw().
+ * @sa NurApiSetLockRaw()
  */
 enum NUR_LOCKACTION
 {
@@ -270,8 +266,8 @@ enum NUR_LOCKACTION
 };
 
 /**
- * Memory mask parameter for NurApiSetLock() and NurApiSetLockByEPC() functions.
- * @sa NurApiSetLock(), NurApiSetLockByEPC()
+ * Memory area bits of the full NurApi's lock functions, one bit per area. Not used by NurMicroApi.
+ * NurApiSetLockRaw() uses two bits per area instead.
  */
 enum NUR_LOCKMEM
 {
@@ -283,8 +279,8 @@ enum NUR_LOCKMEM
 };
 
 /**
- * Flags parameter for NurApiTraceTag32() function.
- * @sa NurApiTraceTag32(), NUR_NOTIFICATION_TRACETAG
+ * Flags of NurApiTraceTag() (struct NUR_CMD_TRACETAG_PARAMS).
+ * @sa NurApiTraceTag(), NUR_NOTIFY_TRACETAG
  */
 enum NUR_TRACETAG
 {
@@ -294,8 +290,7 @@ enum NUR_TRACETAG
 };
 
 /**
- * Flags parameter for custom bit stream command.
- * @sa NurApiCustomBitStreamSingulated32(), NurApiCustomBitStreamByEPC, NurApiCustomBitStream32
+ * Flags of the custom bit stream command of the full NurApi. Not used by NurMicroApi.
  */
 enum NUR_CUSTXCHGFLAGS
 {
@@ -312,20 +307,20 @@ enum NUR_CUSTXCHGFLAGS
 };
 
 /**
- * Action field for struct NUR_GPIO_ENTRY or NUR_SENSOR_CONFIG.
- * @sa struct NUR_GPIO_ENTRY, NUR_GPIO_CONFIG, NUR_SENSOR_CONFIG, NurApiSetGPIOConfig(), NurApiGetGPIOConfig(), NUR_NOTIFICATION_IOCHANGE, NUR_NOTIFICATION_TRIGGERREAD
+ * Action field of struct NUR_GPIO_SETUP.
+ * @sa NurApiSetGPIOConfig(), NurApiGetGPIOConfig(), NUR_NOTIFY_IOCHANGE, NUR_NOTIFY_TRIGGERREAD
  */
 enum NUR_GPIO_ACTION
 {
 	NUR_GPIO_ACT_NONE = 0,		/**< No action. GPIO state can be read manually. */
-	NUR_GPIO_ACT_NOTIFY,		/**< Send NUR_NOTIFICATION_IOCHANGE notification on GPIO/sensor change. */
-	NUR_GPIO_ACT_SCANTAG,		/**< Start single tag scan on GPIO/sensor change. Tag result is received with NUR_NOTIFICATION_TRIGGERREAD notification. */
-	NUR_GPIO_ACT_INVENTORY		/**< Start inventory on GPIO/sensor change. Result is received with NUR_NOTIFICATION_INVENTORYSTREAM notification. */
+	NUR_GPIO_ACT_NOTIFY,		/**< Send NUR_NOTIFY_IOCHANGE notification on GPIO/sensor change. */
+	NUR_GPIO_ACT_SCANTAG,		/**< Start single tag scan on GPIO/sensor change. Tag result is received with NUR_NOTIFY_TRIGGERREAD notification. */
+	NUR_GPIO_ACT_INVENTORY		/**< Start inventory on GPIO/sensor change. Result is received with NUR_NOTIFY_INVENTORY notifications. */
 };
 
 /**
- * Edge field for struct NUR_GPIO_ENTRY
- * @sa struct NUR_GPIO_ENTRY, NUR_GPIO_CONFIG, NurApiSetGPIOConfig(), NurApiGetGPIOConfig()
+ * Edge field of struct NUR_GPIO_SETUP.
+ * @sa NurApiSetGPIOConfig(), NurApiGetGPIOConfig()
  */
 enum NUR_GPIO_EDGE
 {
@@ -335,7 +330,7 @@ enum NUR_GPIO_EDGE
 };
 
 /** Type of the GPIO
- * @sa struct NUR_GPIO_ENTRY, NUR_GPIO_CONFIG, NurApiSetGPIOConfig(), NurApiGetGPIOConfig()
+ * @sa struct NUR_GPIO_SETUP, NurApiSetGPIOConfig(), NurApiGetGPIOConfig()
  */
 enum NUR_GPIO_TYPE
 {
@@ -351,7 +346,7 @@ enum NUR_GPIO_TYPE
 
 /**
  * Module General Purpose IO (GPIO) numbers
- * @sa struct NUR_GPIO_STATUS, NurApiSetGPIOStatus(), NurApiGetGPIOStatus()
+ * @sa NurApiSetGPIOStatus(), NurApiGetGPIOStatus()
  */
 enum NUR_GPIO
 {
@@ -364,7 +359,7 @@ enum NUR_GPIO
 
 /**
  * Region ID's indices
- * @sa NurApiGetRegionInfo(), struct NUR_REGIONINFO, struct NUR_MODULESETUP
+ * @sa NurApiGetRegionInfo(), struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_REGIONID
 {
@@ -390,7 +385,7 @@ enum NUR_REGIONID
 
 /**
  * RX coding indices
- * @sa struct NUR_MODULESETUP
+ * @sa struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_RXDECODING
 {
@@ -403,7 +398,7 @@ enum NUR_RXDECODING
 
 /**
  * TX modulation indices
- * @sa struct NUR_MODULESETUP
+ * @sa struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_TXMODULATION
 {
@@ -414,7 +409,7 @@ enum NUR_TXMODULATION
 
 /**
  * Zero based antenna ID definitions.
- * @sa NurApiGetAntenna(), NurApiSetAntenna(), NurApiGetAntennaMask()
+ * @sa NurApiTuneAntenna(), struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_ANTENNAID
 {
@@ -428,8 +423,8 @@ enum NUR_ANTENNAID
 };
 
 /**
- * Bit masks for antenna mask.
- * @sa NurApiGetAntenna(), NurApiSetAntenna(), NurApiGetAntennaMask()
+ * Bits of the antennaMask setting (antennas 1-4; antennaMaskEx covers up to 32).
+ * @sa NurApiSetModuleSetup()
  */
 enum NUR_ANTENNAMASK
 {
@@ -468,51 +463,51 @@ enum NUR_AUTOPERIOD
 
 /**
  * Setup flags for NurApiSetModuleSetup() function.
- * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_MODULESETUP
+ * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_MODULESETUP_FLAGS
 {
-	NUR_SETUP_LINKFREQ		= (1L<<0),	/**< linkFreq field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_RXDEC			= (1L<<1),	/**< rxDecoding field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_TXLEVEL		= (1L<<2),	/**< txLevel field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_TXMOD			= (1L<<3),	/**< txModulation field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_REGION		= (1L<<4),	/**< regionId field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVQ			= (1L<<5),	/**< inventoryQ field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVSESSION	= (1L<<6),	/**< inventorySession field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVROUNDS		= (1L<<7),	/**< inventoryRounds field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_ANTMASK		= (1L<<8),	/**< antennaMask field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_SCANSINGLETO	= (1L<<9),	/**< scanSingleTriggerTimeout field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVENTORYTO	= (1L<<10),	/**< inventoryTriggerTimeout field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_SELECTEDANT	= (1L<<11),	/**< selectedAntenna field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_OPFLAGS		= (1L<<12),	/**< opFlags field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVTARGET		= (1L<<13),	/**< inventoryTarget field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVEPCLEN		= (1L<<14),	/**< inventoryEpcLength field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_READRSSIFILTER	= (1L<<15), /**< readRssiFilter field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_WRITERSSIFILTER	= (1L<<16), /**< writeRssiFilter field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_INVRSSIFILTER = (1L<<17), /**< inventoryRssiFilter field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_READTIMEOUT	= (1L<<18), /**< readTO field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_WRITETIMEOUT	= (1L<<19), /**< writeTO field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_LOCKTIMEOUT	= (1L<<20), /**< lockTO field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_KILLTIMEOUT	= (1L<<21), /**< killTO field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_AUTOPERIOD	= (1L<<22), /**< stixPeriod field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_PERANTPOWER	= (1L<<23), /**< antPower field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_PERANTOFFSET	= (1L<<24), /**< powerOffset field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_ANTMASKEX		= (1L<<25),	/**< antennaMaskEx field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_AUTOTUNE		= (1L<<26),	/**< autotune field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_PERANTPOWER_EX = (1L<<27), /**< antPowerEx field in struct NUR_MODULESETUP is valid */
-	NUR_SETUP_RXSENS		= (1L<<28),	/**< rxSensitivity field in struct NUR_MODULESETUP is valid */
+	NUR_SETUP_LINKFREQ		= (1L<<0),	/**< linkFreq field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_RXDEC			= (1L<<1),	/**< rxDecoding field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_TXLEVEL		= (1L<<2),	/**< txLevel field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_TXMOD			= (1L<<3),	/**< txModulation field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_REGION		= (1L<<4),	/**< regionId field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVQ			= (1L<<5),	/**< inventoryQ field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVSESSION	= (1L<<6),	/**< inventorySession field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVROUNDS		= (1L<<7),	/**< inventoryRounds field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_ANTMASK		= (1L<<8),	/**< antennaMask field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_SCANSINGLETO	= (1L<<9),	/**< scanSingleTriggerTimeout field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVENTORYTO	= (1L<<10),	/**< inventoryTriggerTimeout field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_SELECTEDANT	= (1L<<11),	/**< selectedAntenna field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_OPFLAGS		= (1L<<12),	/**< opFlags field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVTARGET		= (1L<<13),	/**< inventoryTarget field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVEPCLEN		= (1L<<14),	/**< inventoryEpcLength field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_READRSSIFILTER	= (1L<<15), /**< readRssiFilter field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_WRITERSSIFILTER	= (1L<<16), /**< writeRssiFilter field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_INVRSSIFILTER = (1L<<17), /**< inventoryRssiFilter field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_READTIMEOUT	= (1L<<18), /**< readTO field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_WRITETIMEOUT	= (1L<<19), /**< writeTO field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_LOCKTIMEOUT	= (1L<<20), /**< lockTO field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_KILLTIMEOUT	= (1L<<21), /**< killTO field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_AUTOPERIOD	= (1L<<22), /**< stixPeriod field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_PERANTPOWER	= (1L<<23), /**< antPower field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_PERANTOFFSET	= (1L<<24), /**< powerOffset field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_ANTMASKEX		= (1L<<25),	/**< antennaMaskEx field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_AUTOTUNE		= (1L<<26),	/**< autotune field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_PERANTPOWER_EX = (1L<<27), /**< antPowerEx field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
+	NUR_SETUP_RXSENS		= (1L<<28),	/**< rxSensitivity field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
 
 	// ADDED NUR2 7.0
-	NUR_SETUP_RFPROFILE		= (1L<<29), /**< rfProfile field in struct NUR_MODULESETUP is valid */
+	NUR_SETUP_RFPROFILE		= (1L<<29), /**< rfProfile field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
 
 	// ADDED NUR2 7.5, NanoNur 10.2
-	NUR_SETUP_TO_SLEEP_TIME = (1L<<30), /**< toSleepTime field in struct NUR_MODULESETUP is valid */
+	NUR_SETUP_TO_SLEEP_TIME = (1L<<30), /**< toSleepTime field in struct NUR_CMD_LOADSETUP_PARAMS is valid */
 
 	NUR_SETUP_ALL			=	((1U << 31) - 1)	/**< All setup flags in the structure. */
 };
 
 /** Possible inventory targets.
- * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_MODULESETUP
+ * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_INVENTORY_TARGET
 {
@@ -522,7 +517,7 @@ enum NUR_INVENTORY_TARGET
 };
 
 /** Possible G2 query command sel states. See UHF G2 standard section 6.3.2.11.2.1
- * @sa NurApiInventoryEx(), NurApiStartInventoryEx(), struct NUR_INVEX_PARAMS
+ * @sa NurApiInventoryEx(), struct NUR_CMD_INVENTORYEX_PARAMS
  */
 enum NUR_INVENTORY_SELSTATE
 {
@@ -556,7 +551,7 @@ enum NUR_FILTER_ACTION
 
 /**
  * Defines inventory read type.
- * @sa NurApiConfigInventoryRead()
+ * @sa NurApiSetInventoryReadConfig()
  */
 enum NUR_IRTYPE
 {
@@ -566,11 +561,11 @@ enum NUR_IRTYPE
 };
 
 /** Operation flags.
- * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_MODULESETUP
+ * @sa NurApiSetModuleSetup(), NurApiGetModuleSetup(), struct NUR_CMD_LOADSETUP_PARAMS
  */
 enum NUR_OPFLAGS
 {
-	NUR_OPFLAGS_EN_HOPEVENTS = (1L<<0),		/**< Notification NUR_NOTIFICATION_HOPEVENT is enabled. */
+	NUR_OPFLAGS_EN_HOPEVENTS = (1L<<0),		/**< Notification NUR_NOTIFY_HOPEVENT is enabled. */
 	NUR_OPFLAGS_INVSTREAM_ZEROS = (1L<<1),	/**< Inventory stream frunction will report zero count inventory rounds also. */
 	NUR_OPFLAGS_INVENTORY_TID = (1L<<2),	/**< DO NOT USE */
 	NUR_OPFLAGS_INVENTORY_READ = (1L<<3),	/**< DO NOT USE */
@@ -584,7 +579,7 @@ enum NUR_OPFLAGS
 	NUR_OPFLAGS_STATE_EXTOUT_1 	= (1L<<9),
 	NUR_OPFLAGS_STATE_EXTOUT_2 	= (1L<<10),
 	NUR_OPFLAGS_STATE_EXTOUT_3 	= (1L<<11),
-	NUR_OPFLAGS_EN_TUNEEVENTS   = (1L<<12),		/**< Notification NUR_NOTIFICATION_TUNEEVENT is enabled. */
+	NUR_OPFLAGS_EN_TUNEEVENTS   = (1L<<12),		/**< Notification NUR_NOTIFY_AUTOTUNE is enabled. */
 	NUR_OPFLAGS_EN_EXACT_BLF    = (1L<<13),		/**< Return exact BLF in Hz in tag meta data frequency field. Supported only in NUR L2 modules. */
 	NUR_OPFLAGS_EN_TAG_PHASE	= (1L<<14),		/**< Return tag phase angle in units of tenths of degrees in tag meta data timestamp field. Supported only in NUR2 modules. */
 	NUR_OPFLAGS_EN_NXP_BID		= (1<<15),		/**< NXP Brand ID in NXP UCODE8 tag is enabled */
@@ -594,7 +589,7 @@ enum NUR_OPFLAGS
 
 /**
  * Defines which settings to store module internal non-volatile memory.
- * @sa NurApiStoreCurrentSetupEx()
+ * @sa NurApiStoreCurrentSetup()
  */
 enum NUR_STORE_FLAGS
 {
@@ -608,7 +603,7 @@ enum NUR_STORE_FLAGS
 
 /**
  * Defines error flags in the custom hoptable set command.
- * @sa NurApiBuildCustomHoptable(), NurApiSetCustomHoptable(), NurApiSetCustomHoptableEx(), NurApiLoadHopTable()
+ * @sa NurApiSetCustomHoptableEx()
  */
 enum NUR_CUSTHOP_ERROR
 {
@@ -623,8 +618,7 @@ enum NUR_CUSTHOP_ERROR
 };
 
 /**
- * How a NUR binary file was recognized.
- * @sa NurApiGetImageInfo, struct NUR_IMAGE_INFO
+ * How a NUR binary file was recognized by the full NurApi. Not used by NurMicroApi.
  */
 enum NUR_BINFILEFORMAT
 {
@@ -639,7 +633,7 @@ enum NUR_BINFILEFORMAT
 
 /**
  * How the device capabilities are presented in the flag field 1.
- * @sa NurApiGetDeviceCaps, struct NUR_DEVICECAPS
+ * @sa NurApiGetDeviceCaps(), struct NUR_CMD_DEVCAPS_RESP
  */
 enum NUR_DEVCAPS_F1
 {
@@ -691,7 +685,7 @@ enum NUR_DEVCAPS_F1
 
 /**
  * RFID Chip version.
- * @sa NurApiGetDeviceCaps, struct NUR_DEVICECAPS
+ * @sa NurApiGetDeviceCaps(), struct NUR_CMD_DEVCAPS_RESP
  */
 enum NUR_CHIPVER
 {
@@ -715,7 +709,7 @@ enum NUR_CHIPVER
 
 /**
  * Module type.
- * @sa NurApiGetDeviceCaps, struct NUR_DEVICECAPS
+ * @sa NurApiGetDeviceCaps(), struct NUR_CMD_DEVCAPS_RESP
  */
 enum NUR_MODULETYPE
 {
