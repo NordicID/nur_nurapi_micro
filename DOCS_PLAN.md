@@ -242,21 +242,23 @@ available). The fixture tests cover the failure cases: a missing doc comment, wr
 and broken article links and anchors. The CI run itself happens on the PR.
 
 ## Phase 6 - Deploy to GitHub Pages
-- [ ] **P6.1** Add `.github/workflows/deploy-pages.yml` with:
+- [x] **P6.1** Add `.github/workflows/deploy-pages.yml` with:
   - triggers: `workflow_call` and `workflow_dispatch`;
   - `concurrency: pages` with `cancel-in-progress: false`;
   - a `build` job: checkout, set up Python, `--check`, tests, build, then
     `actions/upload-pages-artifact` with `path: docs/output`;
   - a `deploy` job with `environment: github-pages` and `actions/deploy-pages`;
   - `pages: write` and `id-token: write` granted only to the deploy job.
-- [ ] **P6.2** In `release.yml`, add a `pages` job (`needs: release`, `uses: ./.github/workflows/deploy-pages.yml`)
+- [x] **P6.2** In `release.yml`, add a `pages` job (`needs: release`, `uses: ./.github/workflows/deploy-pages.yml`)
   that passes `pages: write`, `id-token: write` and `contents: read` through. A failed docs deployment must not undo
   the release: it runs after the release and can be run again by hand with `workflow_dispatch`.
-- [ ] **P6.3** Use the same major action versions as the existing workflows: `checkout@v4`, and the current majors of
+- [x] **P6.3** Use the same major action versions as the existing workflows: `checkout@v4`, and the current majors of
   `setup-python`, `upload-pages-artifact` and `deploy-pages`.
 - [ ] **P6.4 (manual)** In the repository settings, set Pages → Source to "GitHub Actions". Then, under Environments →
   `github-pages`, add a deployment tag rule for `v*`. Keep the default-branch rule, so `workflow_dispatch` works from
   `master`.
+  Status 2026-12-03: Pages is enabled with source "GitHub Actions". The `github-pages` environment allows only the
+  `master` branch, so the `v*` tag rule is still to be added.
 
 **Done when:** a manual `workflow_dispatch` run from the branch, or from `master` after the merge, deploys the docs,
 and the landing page, viewer, `nurmicroapi.api.md` and `llms.txt` load from `nordicid.github.io/nur_nurapi_micro/`.

@@ -78,3 +78,14 @@ jobs:
             --notes-file release-notes.md \
             --verify-tag \
             dist/*.zip dist/*.tar.gz dist/SHA256SUMS
+
+  # After the release, so a failed docs deployment never undoes or blocks it; re-run by hand
+  # with Actions > Deploy docs > Run workflow if needed.
+  pages:
+    name: Deploy docs
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
