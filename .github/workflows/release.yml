@@ -79,8 +79,8 @@ jobs:
             --verify-tag \
             dist/*.zip dist/*.tar.gz dist/SHA256SUMS
 
-  # After the release, so a failed docs deployment never undoes or blocks it; re-run by hand
-  # with Actions > Deploy docs > Run workflow if needed.
+  # After the release, so a failed docs deployment never undoes or blocks it. If it fails,
+  # re-run the failed job, or run Actions > Deploy docs > Run workflow from the tag.
   pages:
     name: Deploy docs
     needs: release
