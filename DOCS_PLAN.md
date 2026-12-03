@@ -223,7 +223,7 @@ Notes from the implementation:
   callback typedef or the response union, which found the undocumented `NUR_PRGPROGRESS_DATA`.
 
 ## Phase 5 - Tests and CI
-- [ ] **P5.1** Add `tests/test_docs.py` (unittest, as in the reference). It checks that:
+- [x] **P5.1** Add `tests/test_docs.py` (unittest, as in the reference). It checks that:
   - every output file is written and is not empty;
   - every `NUR_API` function has its own heading;
   - every article title appears in the output;
@@ -231,11 +231,15 @@ Notes from the implementation:
   - key names (`NUR_ERROR_TR_TIMEOUT`, `NUR_API_HANDLE`, `NurApiInventoryEx`, `HAVE_ERROR_MESSAGES`) appear in the
     reference;
   - the parser handles a small fixture header with multi-line parameters, `/**<` comments and a missing doc comment.
-- [ ] **P5.2** Add a `docs` job to `ci.yml`. It sets up Python, then runs `build_docs.py --check`, the unit tests and
+- [x] **P5.2** Add a `docs` job to `ci.yml`. It sets up Python, then runs `build_docs.py --check`, the unit tests and
   the build, and uploads `docs/output` as an artifact so reviewers can look at the docs on a PR. Pages deployment
   is not part of this job.
 
 **Done when:** the CI `docs` job is green on the PR, and fails when a doc comment is removed.
+
+Locally: 23 tests pass, including the comparison with `scripts/version.sh get` (it is skipped when bash is not
+available). The fixture tests cover the failure cases: a missing doc comment, wrong `@param` names, unknown names,
+and broken article links and anchors. The CI run itself happens on the PR.
 
 ## Phase 6 - Deploy to GitHub Pages
 - [ ] **P6.1** Add `.github/workflows/deploy-pages.yml` with:

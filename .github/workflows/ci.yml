@@ -88,3 +88,27 @@ jobs:
           arm-none-eabi-gcc $mcu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_mcu.o
       - name: Size
         run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Developer documentation: doc comments, articles and the generated reference. Deployment to
+  # GitHub Pages is in deploy-pages.yml; the artifact lets reviewers read the docs of a PR.
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check doc comments and articles
+        run: python scripts/build_docs.py --check
+      - name: Unit tests
+        run: python -m unittest discover -s tests -t . -v
+      - name: Build
+        run: python scripts/build_docs.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs
+          path: docs/output
+          include-hidden-files: true # .nojekyll
+          if-no-files-found: error
+          retention-days: 7
