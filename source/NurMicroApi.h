@@ -963,7 +963,7 @@ enum NUR_ERRORCODES
  #define RETLOGERROR(x) return (x)
 #endif
 
-// --- Handle and transport ---
+/// --- Handle and transport ---
 
 struct NUR_API_HANDLE;
 
@@ -1006,197 +1006,744 @@ struct NUR_API_HANDLE
 
 // --- Connection and module info ---
 
+/** Check that the module answers.
+ *
+ * Use it after power-up or after opening the link, repeating until it succeeds: the module
+ * needs a moment to start.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS, or a NUR_ERROR_* code (NUR_ERROR_TR_TIMEOUT when nothing answers).
+ * @sa NurApiGetMode()
+ */
 NUR_API int NURAPICONV NurApiPing(struct NUR_API_HANDLE *hNurApi);
+
+/** Get which firmware the module is running: 'A' application or 'B' bootloader.
+ *
+ * RFID functions work only in the application. The bootloader is used for firmware updates.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param mode    Receives 'A' or 'B'. Not changed on error.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiEnterBoot(), NurApiGetVersions()
+ */
 int NURAPICONV NurApiGetMode(struct NUR_API_HANDLE *hNurApi, char *mode);
+
+/** Get the versions of the running firmware and of the other firmware stored in the module.
+ *
+ * The result is in hApi->resp->versions (struct NUR_CMD_VERSION_RESP): mode is 'A' or 'B';
+ * vMajor.vMinor-vBuild is the running firmware, otherMajor.otherMinor-otherBuild the other one
+ * (the bootloader when the application runs). The build fields are characters, e.g. 'A'.
+ *
+ * @param hApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetReaderInfo()
+ */
 NUR_API int NURAPICONV NurApiGetVersions(struct NUR_API_HANDLE *hApi);
+
+/** Get the module's serial number, name, hardware version and antenna and GPIO counts.
+ *
+ * The result is in hNurApi->resp->readerinfo (struct NUR_CMD_READERINFO_RESP). The strings are
+ * not NUL-terminated: use the matching *Len field (e.g. serialLen) for each one.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PACKET if the response is malformed, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiGetVersions(), NurApiGetDeviceCaps()
+ */
 NUR_API int NURAPICONV NurApiGetReaderInfo(struct NUR_API_HANDLE *hNurApi);
+
+/** Get the module's capabilities: supported features, TX power range, chip and module type.
+ *
+ * The result is in hNurApi->resp->devcaps (struct NUR_CMD_DEVCAPS_RESP). flagSet1 holds
+ * NUR_DC_* feature bits (enum NUR_DEVCAPS_F1); maxTxdBm and txAttnStep give the TX level range
+ * (TX level n means maxTxdBm - n * txAttnStep dBm); chipVersion is a NUR_CHIPVER_* value and
+ * moduleType a NUR_MODULETYPE_* value.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetReaderInfo()
+ */
 NUR_API int NURAPICONV NurApiGetDeviceCaps(struct NUR_API_HANDLE *hNurApi);
+
+/** Copy the module's firmware information string into a buffer.
+ *
+ * The copy has exactly hNurApi->respLen characters and is NUL-terminated only if the module's
+ * string ends before that. Make buf one byte longer than needed and terminate it yourself.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param buf     Receives the string.
+ * @param buflen  Size of buf in bytes.
+ * @return NUR_SUCCESS, NUR_ERROR_BUFFER_TOO_SMALL if buflen is smaller than the string, or
+ *         another NUR_ERROR_* code.
+ * @sa NurApiGetVersions()
+ */
 NUR_API int NURAPICONV NurApiGetFWINFO(struct NUR_API_HANDLE *hNurApi, char *buf, uint16_t buflen);
+
+/** Get the frequency plan of a region.
+ *
+ * The result is in hNurApi->resp->regioninfo (struct NUR_CMD_REGIONINFO_RESP): base frequency
+ * and channel spacing in kHz, channel count, channel time in ms and the NUL-terminated name.
+ * For the current region, pass the regionId from NurApiGetModuleSetup() with NUR_SETUP_REGION.
+ *
+ * @param hNurApi  Handle with transport and buffers set up.
+ * @param regionId Region to query, a NUR_REGIONID_* value.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetModuleSetup()
+ */
 NUR_API int NURAPICONV NurApiGetRegionInfo(struct NUR_API_HANDLE *hNurApi, uint8_t regionId);
+
+/** Get the antenna ID to name mapping of the reader (e.g. "Internal", "Beam1").
+ *
+ * Needs firmware support (NUR_DC_ANTENNAMAP in the device caps).
+ *
+ * @param hNurApi      Handle with transport and buffers set up.
+ * @param antennaMap   Array of maxnMappings entries that receives the mappings; the names are
+ *                     NUL-terminated.
+ * @param nrMappings   Receives the number of entries written.
+ * @param maxnMappings Number of entries in antennaMap; further mappings are left out.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PACKET if the response is malformed, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiGetDeviceCaps()
+ */
 int NURAPICONV NurApiGetAntennaMap(struct NUR_API_HANDLE *hNurApi, struct NUR_ANTENNA_MAPPING *antennaMap, uint8_t *nrMappings, uint8_t maxnMappings);
+
+/** Change the baud rate of the module's serial port.
+ *
+ * Reconfigure the host side of the link to the new rate after this returns. The change is lost
+ * when the module restarts unless it is stored with NurApiStoreCurrentSetup(NUR_STORE_BAUDRATE).
+ * USB-connected modules do not use the baud rate.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param setting New rate, a NUR_BR_* value (enum NUR_BAUDRATE), e.g. NUR_BR_115200.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetBaudrate()
+ */
 NUR_API int NURAPICONV NurApiSetBaudrate(struct NUR_API_HANDLE *hNurApi, uint8_t setting);
+
+/** Get the baud rate setting of the module's serial port.
+ *
+ * The result is in hNurApi->resp->baudrate.setting, a NUR_BR_* value.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetBaudrate()
+ */
 NUR_API int NURAPICONV NurApiGetBaudrate(struct NUR_API_HANDLE *hNurApi);
+
+/** Restart the module.
+ *
+ * The module answers, then restarts and sends the NUR_NOTIFY_BOOT notification when it is up
+ * again. Settings that were not stored with NurApiStoreCurrentSetup() are lost. A USB-connected
+ * module re-enumerates, so its serial port disappears for a moment.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiEnterBoot(), NurApiWaitEvent()
+ */
 int NURAPICONV NurApiModuleRestart(struct NUR_API_HANDLE *hNurApi);
 
 // --- Module setup ---
 
+/** Read module settings: TX level, region, antennas, inventory Q/session/rounds and more.
+ *
+ * Only the settings whose NUR_SETUP_* flag is set in setupFlags are read. The result is in
+ * hNurApi->resp->loadsetup (struct NUR_CMD_LOADSETUP_PARAMS); fields that were not requested
+ * are zero.
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param setupFlags NUR_SETUP_* bits (enum NUR_MODULESETUP_FLAGS) of the settings to read, or
+ *                   NUR_SETUP_ALL.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if setupFlags has no valid bit, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiSetModuleSetup(), NurApiStoreCurrentSetup()
+ */
 NUR_API int NURAPICONV NurApiGetModuleSetup(struct NUR_API_HANDLE *hNurApi, uint32_t setupFlags);
+
+/** Change module settings.
+ *
+ * Only the fields whose NUR_SETUP_* flag is set in params->flags are sent; the others are
+ * ignored. The change is volatile: it is lost when the module restarts unless it is stored with
+ * NurApiStoreCurrentSetup(). After NUR_SUCCESS or NUR_ERROR_INVALID_PARAMETER the values the
+ * module now uses are in hNurApi->resp->loadsetup.
+ * With NUR_SETUP_ALL the command is about 100 bytes: size the TX buffer for it.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  New values; params->flags selects which ones are applied.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if params->flags has no valid bit or the
+ *         module rejects a value, or another NUR_ERROR_* code.
+ * @sa NurApiGetModuleSetup(), NurApiStoreCurrentSetup()
+ */
 NUR_API int NURAPICONV NurApiSetModuleSetup(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_LOADSETUP_PARAMS *params);
+
+/** Store the current settings in the module's non-volatile memory, so they survive a restart.
+ *
+ * Writes flash in the module: store once after configuring, not in a loop.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param flags   NUR_STORE_* bits (enum NUR_STORE_FLAGS) of what to store, e.g. NUR_STORE_RF
+ *                for the module setup or NUR_STORE_ALL.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetModuleSetup(), NurApiSetBaudrate()
+ */
 NUR_API int NURAPICONV NurApiStoreCurrentSetup(struct NUR_API_HANDLE *hNurApi, uint8_t flags);
 
 // --- Inventory ---
 
+/** Empty the module's tag buffer.
+ *
+ * Inventories add the tags they find to this buffer, so clear it before an inventory unless
+ * you want the results of several inventories together.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiInventory(), NurApiFetchTags()
+ */
 NUR_API int NURAPICONV NurApiClearTags(struct NUR_API_HANDLE *hNurApi);
+
+/** Run an inventory: find the tags in the field and store them in the module's tag buffer.
+ *
+ * The counts are in hNurApi->resp->inventory (struct NUR_CMD_INVENTORY_RESP): numTagsFound in
+ * this inventory, numTagsMem in the tag buffer, roundsDone, collisions and the final Q. Then
+ * read the tags with NurApiFetchTags() or NurApiFetchTagAt(). Uses the DEF_LONG_TIMEOUT timeout.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Q, session and rounds for this inventory (Q 0 = automatic, rounds 0 = module
+ *                default), or NULL to use the module setup's values.
+ * @return NUR_SUCCESS, NUR_ERROR_NO_TAG when no tag answered (normally not a failure), or
+ *         another NUR_ERROR_* code.
+ * @sa NurApiClearTags(), NurApiInventoryEx(), NurApiFetchTagAt()
+ */
 NUR_API int NURAPICONV NurApiInventory(struct NUR_API_HANDLE *hNurApi,
 							   struct NUR_CMD_INVENTORY_PARAMS *params);
+
+/** Run an inventory with Gen2 Select filters, so that only matching tags answer.
+ *
+ * Each filter compares maskbitlen bits of a tag memory bank, from bit address address, with
+ * maskdata, and sets the tag's SL or session flag (target) as its action says. The inventory
+ * then queries tags by inventorySelState and inventoryTarget. Only the used part of each mask
+ * is sent. Results are as for NurApiInventory().
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Inventory settings and up to NUR_MAX_FILTERS filters (filterCount), or NULL
+ *                for a plain inventory with the module setup's values.
+ * @return NUR_SUCCESS, NUR_ERROR_NO_TAG when no tag answered, NUR_ERROR_INVALID_PARAMETER if
+ *         filterCount is too large, or another NUR_ERROR_* code.
+ * @sa NurApiInventory(), enum NUR_FILTER_ACTION, enum NUR_INVENTORY_SELSTATE
+ */
 NUR_API int NURAPICONV NurApiInventoryEx(struct NUR_API_HANDLE *hNurApi,
 										struct NUR_CMD_INVENTORYEX_PARAMS *params);
+
+/** Read all tags in the module's tag buffer in one response and pass each one to a callback.
+ *
+ * The RX buffer must hold the whole response, which grows with the number of tags (up to
+ * NUR_MAX_RCV_SZ): with a small RX buffer use NurApiFetchTagAt() instead.
+ * The tag passed to tagFunc points into the RX buffer and is valid only during the call.
+ * With inventory read active, the read data follows the EPC: epcData + epcLen, dataLen bytes.
+ *
+ * @param hNurApi         Handle with transport and buffers set up.
+ * @param includeMeta     Non-zero to get RSSI, timestamp, frequency, PC word and channel with each
+ *                        tag; zero for the EPC and antenna only (smaller response).
+ * @param clearModuleTags Non-zero to empty the module's tag buffer after reading it.
+ * @param tagsReceived    Receives the number of tags read, not counting one for which tagFunc
+ *                        returned non-zero; may be NULL.
+ * @param tagFunc         Called once per tag; return non-zero to stop. May be NULL.
+ * @return NUR_SUCCESS, NUR_ERROR_BUFFER_TOO_SMALL if the RX buffer is too small, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiFetchTagAt(), NurApiParseTagXPC(), struct NUR_IDBUFFER_ENTRY
+ */
 NUR_API int NURAPICONV NurApiFetchTags(struct NUR_API_HANDLE *hNurApi, int32_t includeMeta, int32_t clearModuleTags, int *tagsReceived, pFetchTagsFunction tagFunc);
+
+/** Read one tag from the module's tag buffer and pass it to a callback.
+ *
+ * Needs an RX buffer for one tag only, so it suits small MCUs: loop tagNum from 0 to
+ * hNurApi->resp->inventory.numTagsMem - 1 after an inventory (save the count first, because
+ * this call overwrites resp). The tag stays in the module's buffer. Needs firmware support
+ * (NUR_DC_FETCHSINGLE in the device caps).
+ *
+ * @param hNurApi     Handle with transport and buffers set up.
+ * @param includeMeta Non-zero to get RSSI, timestamp, frequency, PC word and channel; zero for
+ *                    the EPC and antenna only.
+ * @param tagNum      Zero-based index in the module's tag buffer.
+ * @param tagFunc     Called with the tag; the tag is valid only during the call. May be NULL.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiFetchTags(), NurApiInventory()
+ */
 NUR_API int NURAPICONV NurApiFetchTagAt(struct NUR_API_HANDLE *hNurApi, int32_t includeMeta, int tagNum, pFetchTagsFunction tagFunc);
+
+/** Take the XPC words off the start of a fetched tag's EPC.
+ *
+ * A tag whose PC word has the XI bit (XPC_W1_MASK) sends XPC_W1, and XPC_W2 when XPC_W1 has
+ * the XEB bit (XPC_EXT_MASK), before its EPC; the module reports them as part of the EPC. Call
+ * this in the fetch callback: it moves entry->epcData past them and shortens entry->epcLen.
+ * Needs the PC word, so fetch with includeMeta set.
+ *
+ * @param entry  Tag passed to the fetch callback; adjusted in place.
+ * @param xpc_w1 Receives XPC_W1 if present (big-endian word as on the tag).
+ * @param xpc_w2 Receives XPC_W2 if present.
+ * @return The number of XPC words found and removed: 0, 1 or 2.
+ * @sa NurApiFetchTags(), NurApiFetchTagAt()
+ */
 NUR_API int NURAPICONV NurApiParseTagXPC(struct NUR_IDBUFFER_ENTRY* entry, uint16_t* xpc_w1, uint16_t* xpc_w2);
+
+/** Get the inventory read configuration.
+ *
+ * The result is in hNurApi->resp->irconfig (struct NUR_CMD_IRCONFIG_PARAMS).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetInventoryReadConfig()
+ */
 NUR_API int NURAPICONV NurApiGetInventoryReadConfig(struct NUR_API_HANDLE *hNurApi);
+
+/** Turn inventory read on or off: read tag memory (e.g. TID) together with the EPC.
+ *
+ * While active, every inventory also reads wLength words from bank at word address wAddress of
+ * each tag; fetch functions return the data after the EPC. It stays in effect for later
+ * inventories until turned off, so restore the previous configuration when done.
+ * Needs firmware support (NUR_DC_INVREAD in the device caps).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  active 1 to turn on (with type NUR_IR_EPCDATA or NUR_IR_DATAONLY, bank,
+ *                wAddress and wLength), 0 to turn off.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetInventoryReadConfig(), NurApiFetchTags()
+ */
 NUR_API int NURAPICONV NurApiSetInventoryReadConfig(struct NUR_API_HANDLE *hNurApi,
 													struct NUR_CMD_IRCONFIG_PARAMS *params);
+
+/** Find one tag: wait until a single tag is in the field and read its EPC.
+ *
+ * The result is in hNurApi->resp->scansingle (struct NUR_CMD_SCANSINGLE_RESP): antenna, RSSI
+ * and the EPC (epcdata, epcLen bytes).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param timeout How long the module searches, in milliseconds.
+ * @return NUR_SUCCESS, or a NUR_ERROR_* code (typically NUR_ERROR_NO_TAG when no single tag was
+ *         found in time).
+ * @sa NurApiInventory()
+ */
 int NURAPICONV NurApiScanSingle(struct NUR_API_HANDLE *hNurApi, uint16_t timeout);
+
+/** Look for one particular tag and measure its RSSI.
+ *
+ * The tag is selected by a mask of maskbitlen bits compared with bank from bit address
+ * address32 (address64 with the RW_EA1 flag). The result is in hNurApi->resp->tracetag
+ * (struct NUR_CMD_TRACETAG_RESP): RSSI, antenna and EPC.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Mask and options; flags are NUR_TRACETAG_* values (enum NUR_TRACETAG).
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiStopContinuous()
+ */
 int NURAPICONV NurApiTraceTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_TRACETAG_PARAMS *params);
+
+/** Stop any continuous operation running in the module, such as an inventory stream.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ */
 NUR_API int NURAPICONV NurApiStopContinuous(struct NUR_API_HANDLE *hNurApi);
 
 // --- Tag access ---
 
 #ifdef CONFIG_GENERIC_READ
+/** Read words from a tag's memory.
+ *
+ * Singulation: with RW_SBP in params->flags, only the tag whose params->sb.bank memory at bit
+ * address sb.address32 matches sb.maskdata (sb.maskbitlen bits) is accessed; without it, any
+ * tag in the field answers. With RW_SEC, params->passwd is used as the access password.
+ * The read block params->rb gives bank, word address (address32) and wordcount.
+ * Available when CONFIG_GENERIC_READ is defined.
+ *
+ * @param hNurApi     Handle with transport and buffers set up.
+ * @param params      Singulation and read block.
+ * @param rdBuffer    Receives the data. May be NULL: the data then stays in
+ *                    hNurApi->resp->rawdata until the next call.
+ * @param rdBufferLen Size of rdBuffer in bytes; also limits the bytes reported in rdWords.
+ * @param rdWords     Receives the number of words read; may be NULL.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if rdBuffer is not NULL and smaller than
+ *         wordcount words, a tag error such as NUR_ERROR_G2_TAG_MEM_OVERRUN or
+ *         NUR_ERROR_G2_TAG_MEM_LOCKED, or another NUR_ERROR_* code.
+ * @sa NurApiWriteTag(), enum NUR_BANK
+ */
 NUR_API int NURAPICONV NurApiReadTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_READ_PARAMS *params, uint8_t *rdBuffer, uint16_t rdBufferLen, uint16_t *rdWords);
 #endif
 
 #ifdef CONFIG_GENERIC_WRITE
+/** Write words to a tag's memory.
+ *
+ * Singulation and password work as in NurApiReadTag(). The write block params->wb gives bank,
+ * word address (address32), wordcount (1-127) and the data. The whole command must fit in the
+ * TX buffer (about 30 bytes plus the mask and the data). Available when CONFIG_GENERIC_WRITE is
+ * defined.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Singulation and write block.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if wordcount is out of range, a tag error
+ *         such as NUR_ERROR_G2_TAG_MEM_LOCKED or NUR_ERROR_G2_TAG_INSUF_POWER, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiWriteSingulatedTag32(), NurApiReadTag()
+ */
 NUR_API int NURAPICONV NurApiWriteTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_WRITE_PARAMS *params);
+
+/** Write bytes to a tag's memory, selecting the tag by a mask.
+ *
+ * A shortcut for NurApiWriteTag() with the parameters as separate arguments.
+ *
+ * @param hNurApi        Handle with transport and buffers set up.
+ * @param passwd         Access password; used only if secured is non-zero.
+ * @param secured        Non-zero to use passwd.
+ * @param sBank          Memory bank the mask is compared with (enum NUR_BANK).
+ * @param sAddress       Bit address of the mask in sBank (the EPC starts at bit 32 of the EPC bank).
+ * @param sMaskBitLength Mask length in bits; 0 for no singulation (any tag answers).
+ * @param sMask          Mask data.
+ * @param wrBank         Memory bank to write (enum NUR_BANK).
+ * @param wrAddress      Word address to write at.
+ * @param wrByteCount    Number of bytes to write: even, at most 244.
+ * @param wrBuffer       Data to write.
+ * @return NUR_SUCCESS, NUR_ERROR_NOT_WORD_BOUNDARY if wrByteCount is odd,
+ *         NUR_ERROR_INVALID_PARAMETER if a length is too large, or another NUR_ERROR_* code.
+ * @sa NurApiWriteTag(), NurApiWriteTagByEPC()
+ */
 NUR_API int NURAPICONV NurApiWriteSingulatedTag32(struct NUR_API_HANDLE *hNurApi, uint32_t passwd, int32_t secured, uint8_t sBank, uint32_t sAddress, int sMaskBitLength, uint8_t *sMask, uint8_t wrBank, uint32_t wrAddress, int wrByteCount, uint8_t *wrBuffer);
+
+/** Write bytes to the memory of the tag with a given EPC.
+ *
+ * @param hNurApi      Handle with transport and buffers set up.
+ * @param passwd       Access password; used only if secured is non-zero.
+ * @param secured      Non-zero to use passwd.
+ * @param epcBuffer    EPC of the tag to write.
+ * @param epcBufferLen EPC length in bytes.
+ * @param wrBank       Memory bank to write (enum NUR_BANK).
+ * @param wrAddress    Word address to write at.
+ * @param wrByteCount  Number of bytes to write: even, at most 244.
+ * @param wrBuffer     Data to write.
+ * @return As for NurApiWriteSingulatedTag32().
+ * @sa NurApiWriteSingulatedTag32(), NurApiWriteEPCByEPC()
+ */
 NUR_API int NURAPICONV NurApiWriteTagByEPC(struct NUR_API_HANDLE *hNurApi, uint32_t passwd, int32_t secured, uint8_t *epcBuffer, uint32_t epcBufferLen, uint8_t wrBank, uint32_t wrAddress, int wrByteCount, uint8_t *wrBuffer);
+
+/** Write a new EPC to a tag selected by a mask, and set the EPC length in its PC word.
+ *
+ * Writes the PC word and the EPC from word 1 of the EPC bank. The PC word gets the new length
+ * and all its other bits cleared (UMI, XI and the numbering system bits).
+ *
+ * @param hNurApi         Handle with transport and buffers set up.
+ * @param passwd          Access password; used only if secured is non-zero.
+ * @param secured         Non-zero to use passwd.
+ * @param sBank           Memory bank the mask is compared with (enum NUR_BANK).
+ * @param sAddress        Bit address of the mask in sBank.
+ * @param sMaskBitLength  Mask length in bits; 0 for no singulation (any tag answers).
+ * @param sMask           Mask data.
+ * @param newEpcBuffer    New EPC.
+ * @param newEpcBufferLen New EPC length in bytes: even, 2 to NUR_MAX_EPC_LENGTH.
+ * @return NUR_SUCCESS, NUR_ERROR_NOT_WORD_BOUNDARY if newEpcBufferLen is odd,
+ *         NUR_ERROR_INVALID_PARAMETER if a length is out of range, or another NUR_ERROR_* code.
+ * @sa NurApiWriteEPCByEPC()
+ */
 NUR_API int NURAPICONV NurApiWriteEPC(struct NUR_API_HANDLE *hNurApi, uint32_t passwd, int32_t secured,uint8_t sBank, uint32_t sAddress, int sMaskBitLength, uint8_t *sMask, uint8_t *newEpcBuffer, uint32_t newEpcBufferLen);
+
+/** Write a new EPC to the tag with a given EPC.
+ *
+ * As NurApiWriteEPC(), singulating the tag by its current EPC.
+ *
+ * @param hNurApi         Handle with transport and buffers set up.
+ * @param passwd          Access password; used only if secured is non-zero.
+ * @param secured         Non-zero to use passwd.
+ * @param epcBuffer       Current EPC of the tag.
+ * @param epcBufferLen    Current EPC length in bytes.
+ * @param newEpcBuffer    New EPC.
+ * @param newEpcBufferLen New EPC length in bytes: even, 2 to NUR_MAX_EPC_LENGTH.
+ * @return As for NurApiWriteEPC().
+ * @sa NurApiWriteEPC()
+ */
 NUR_API int NURAPICONV NurApiWriteEPCByEPC(struct NUR_API_HANDLE *hNurApi, uint32_t passwd, int32_t secured, uint8_t *epcBuffer, uint32_t epcBufferLen, uint8_t *newEpcBuffer, uint32_t newEpcBufferLen);
 #endif
 
 // --- Lock, kill and permalock ---
 
 #ifdef CONFIG_GENERIC_WRITE
+/** Set the lock state of tag memory areas. Permawrite and permalock CANNOT be undone.
+ *
+ * params->lb holds the Gen2 lock payload: two bits per area from the least significant,
+ * USER (bits 0-1), TID (2-3), EPC (4-5), access password (6-7), kill password (8-9).
+ * lb.mask selects the areas to change (3 for each one), lb.action holds their new state, a
+ * NUR_LOCK_* value (enum NUR_LOCKACTION) per area. For example, to secure the EPC bank:
+ * mask = 3 << 4, action = NUR_LOCK_SECURED << 4. Set RW_SEC and the access password (0 for a
+ * tag without one): locking needs the secured state. Singulation works as in NurApiReadTag().
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Singulation, password and lock block.
+ * @return NUR_SUCCESS, a tag error such as NUR_ERROR_G2_TAG_MEM_LOCKED, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiPermalock(), NurApiKillTag()
+ */
 NUR_API int NURAPICONV NurApiSetLockRaw(struct NUR_API_HANDLE* hNurApi, struct NUR_CMD_LOCK_PARAMS* params);
+
+/** Kill a tag: it never answers again. This CANNOT be undone.
+ *
+ * Needs the tag's non-zero kill password in params->passwd, with RW_SEC set in params->flags.
+ * Singulate the tag (RW_SBP) so that only the intended tag is killed.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Singulation and kill password.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetLockRaw()
+ */
 NUR_API int NURAPICONV NurApiKillTag(struct NUR_API_HANDLE* hNurApi, struct NUR_CMD_KILL_PARAMS* params);
+
+/** Read or set the block permalock bits of a tag's memory. Setting them CANNOT be undone.
+ *
+ * params->plb: lock 0 reads the bits, lock 1 permanently locks the blocks whose bits are set in
+ * wMask. addr is the first mask word (each word covers 16 blocks; the most significant bit is
+ * the first block) and range the number of mask words (1-255). The block size depends on the
+ * tag chip, and only some chips support block permalock. When reading, the result is in
+ * hNurApi->resp->permalock (struct NUR_CMD_PERMALOCK_RD_RESP).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  Singulation, password and permalock block.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetLockRaw()
+ */
 NUR_API int NURAPICONV NurApiPermalock(struct NUR_API_HANDLE* hNurApi, struct NUR_CMD_PERMALOCK_PARAM* params);
 #endif
 
 // --- Events ---
 
+/** Wait for one unsolicited notification from the module and pass it to UnsolEventHandler.
+ *
+ * Notifications (NUR_NOTIFY_* in hNurApi->resp->cmd) are sent by the module on its own, e.g.
+ * NUR_NOTIFY_BOOT after a restart or NUR_NOTIFY_HOPEVENT when enabled in opFlags.
+ * Notifications that arrive during another command are passed to the handler too.
+ * Do not call NurApi functions from the handler. A notification still arriving when the wait
+ * ends is dropped.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param timeout How long to wait, in transport read calls (about milliseconds).
+ * @return NUR_SUCCESS when a packet arrived (a notification is passed to the handler),
+ *         NUR_ERROR_TR_TIMEOUT when none came, or another NUR_ERROR_* code.
+ * @sa struct NUR_API_HANDLE
+ */
 NUR_API int NURAPICONV NurApiWaitEvent(struct NUR_API_HANDLE *hNurApi, int timeout);
 
 // --- RF and antenna ---
 
+/** Tune an antenna for the lowest reflected power and apply the result.
+ *
+ * Takes up to about 25 seconds. Needs firmware support (NUR_DC_ANTTUNE in the device caps).
+ *
+ * @param hNurApi      Handle with transport and buffers set up.
+ * @param antenna      Zero-based antenna ID (NUR_ANTENNAID_1 = 0).
+ * @param wideTune     Non-zero to search the whole tuning range (slower, better result).
+ * @param bSaveResults Non-zero to also store the result in the module's non-volatile memory.
+ * @param dBmResults   Receives NR_TUNEBANDS values, the reflected power per frequency band in
+ *                     dBm * 1000 (lower is better); may be NULL.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_LENGTH if the response is too short, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiGetReflectedPowerEx()
+ */
 int NURAPICONV NurApiTuneAntenna(struct NUR_API_HANDLE *hNurApi, int antenna, int32_t wideTune, int32_t bSaveResults, int *dBmResults);
 
-/** @fn int NurApiGetReflectedPowerEx(HANDLE hNurApi, uint32_t freq)
+/** Measure the reflected power of the selected antenna at a frequency.
  *
- * Get reflected power  value (NUR_CMD_GETREFPOWEREX_RESP)
- * for given frequency or current region middle frequency.
+ * The result is in hNurApi->resp->getrefpowerex (struct NUR_CMD_GETREFPOWEREX_RESP): the I and
+ * Q parts, their divider and the frequency used.
  *
- * @param hNurApi		Handle to valid NurApi.
- * @param freq			Frequency to use for the measurement in kHz.
- *						Use 0 to measure current region middle frequency.
- *
- * @return	Zero when succeeded, on error non-zero error code is returned.
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param freq    Frequency in kHz, or 0 for the middle frequency of the current region.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiTuneAntenna()
  */
 NUR_API int NURAPICONV NurApiGetReflectedPowerEx(struct NUR_API_HANDLE *hNurApi, uint32_t freq);
 
-/** @fn int NurApiSetCustomHoptableEx(struct NUR_API_HANDLE *hNurApi, struct NUR_CUSTOMHOP_PARAMS_EX *params)
+/** Set a custom frequency hop table, with listen-before-talk threshold and TX level limit.
  *
- * Set pre-built custom hop table.
+ * The API checks the parameters before sending them: count 1-NUR_MAX_CUSTOM_FREQS, silentTime
+ * at most 1000 ms, maxBLF 160000, 256000 or 320000, Tari 1 or 2, maxTxLevel 0-19 and lbtThresh
+ * at least -90. When the module rejects the table with NUR_ERROR_INVALID_PARAMETER,
+ * hNurApi->resp->customhop.count holds NUR_CHERR_* bits (enum NUR_CUSTHOP_ERROR) that tell why.
+ * Use only frequencies your local regulations allow.
  *
- * @param hNurApi		Handle to valid NurApi.
- * @param params		Pointer to the CustomHop -table.
- *
- * @return	Zero when succeeded, On error non-zero error code is returned.
- *
- * In the case of NUR_ERROR_INVALID_PARAMETER, the &hApi->resp->customhop.count shows reason behind where:
- *   1 = Invalid custom hoptable channel count
- *   2 = Invalid custom hoptable channel time
- *   8 = SetCustomHoptableEx: Invalid custom hoptable max LF
- *  16 = Invalid custom hoptable Tari
- *  32 = Custom hoptable size mismatch
- *  64 = Encountered invalid frequency in custom hoptable
- * 128 = Encountered either invalid LBT threshold or maximum TX level
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param params  The hop table; only the first count entries of freqs are sent.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER, or another NUR_ERROR_* code.
+ * @sa NurApiGetCustomHoptableEx(), NUR_REGIONID_CUSTOM
  */
 NUR_API int NURAPICONV NurApiSetCustomHoptableEx(struct NUR_API_HANDLE *hNurApi, struct NUR_CUSTOMHOP_PARAMS_EX *params);
+
+/** Get the custom frequency hop table.
+ *
+ * The result is in hNurApi->resp->customhop (struct NUR_CUSTOMHOP_PARAMS_EX).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetCustomHoptableEx()
+ */
 NUR_API int NURAPICONV NurApiGetCustomHoptableEx(struct NUR_API_HANDLE *hNurApi);
 
-
-/** @fn int NurApiSetExtCarrier(HANDLE hNurApi, int32_t on)
+/** Keep the carrier on after commands, without hopping to a new frequency.
  *
- * Causes the module to leave carrier on after a command and not to jump to new frequency.
- * The carrier on time is limited by the maximum channel time.
+ * The carrier on time is still limited by the region's maximum channel time.
  *
- * @param hNurApi	Handle to valid NurApi.
- * @param on		If TRUE, then the carrier is left on after next command.
- *					When set to FALSE the carrier is shut down immediately.
- *
- * @return	Zero when successful. A non-zero error code otherwise.
-*/
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param on      Non-zero to leave the carrier on after the next command; zero switches it off
+ *                at once.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ */
 NUR_API int NURAPICONV NurApiSetExtCarrier(struct NUR_API_HANDLE *hNurApi, int32_t on);
 
-/** @fn int NurApiContCarrier(struct NUR_API_HANDLE *hNurApi, int channel)
+/** Transmit a continuous carrier on one channel, for RF testing.
  *
- * Causes the module to leave carrier on specified channel.
+ * The carrier stays on until NurApiStopContCarrier().
  *
- * @param hNurApi	Handle to valid NurApi.
- * @param channel	Set channel index to use.
- *
-*/
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param channel Channel index in the current hop table.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiStopContCarrier()
+ */
 NUR_API int NURAPICONV NurApiContCarrier(struct NUR_API_HANDLE *hNurApi, int channel);
 
-/** @fn int NurApiStopContCarrier(struct NUR_API_HANDLE *hNurApi)
+/** Stop the continuous carrier started with NurApiContCarrier().
  *
- * Stop leaving carrier
- *
- * @param hNurApi	Handle to valid NurApi.
- *
-*/
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiContCarrier()
+ */
 NUR_API int NURAPICONV NurApiStopContCarrier(struct NUR_API_HANDLE *hNurApi);
 
-/** @fn int NurApiSetConstantChannelIndex(HANDLE hNurApi, uint8_t channelIdx)
+/** Use one channel of the current hop table only, instead of hopping.
  *
- * Set channel index to use in current hop table.
- * This prevents NUR from hopping in different channel.
- * Use with care: RF frequency is locked as long as this is set.
- * Restore normal channel hopping with parameter -1
+ * Use with care: the RF frequency stays locked until normal hopping is restored.
  *
- * @param hNurApi		Handle to valid NurApi.
- * @param channelIdx	Channel index to use in current hop table.
- *						Set -1 to restore normal channel hopping.
- *
- * @return	Zero when successful. A non-zero error code otherwise.
-*/
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param channelIdx Channel index in the current hop table, or 0xFF (-1) to restore hopping.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ */
 NUR_API int NURAPICONV NurApiSetConstantChannelIndex(struct NUR_API_HANDLE *hNurApi, uint8_t channelIdx);
 
 // --- GPIO ---
 
+/** Configure the module's GPIO pins: type, edge and the action on a change.
+ *
+ * Bit n of gpioParams->flags selects GPIO n (NUR_GPIO1 = bit 0). The config entries are packed:
+ * config[0] is for the lowest selected GPIO, config[1] for the next one, and so on.
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param gpioParams Selected GPIOs and their settings (enum NUR_GPIO_TYPE, NUR_GPIO_EDGE and
+ *                   NUR_GPIO_ACTION values).
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetGPIOConfig(), NurApiStoreCurrentSetup()
+ */
 int NURAPICONV NurApiSetGPIOConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_CONFIGGPIO_PARAMS *gpioParams);
+
+/** Get the configuration of the module's GPIO pins.
+ *
+ * The result is in hNurApi->resp->gpioconfig (struct NUR_CMD_CONFIGGPIO_PARAMS).
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetGPIOConfig()
+ */
 int NURAPICONV NurApiGetGPIOConfig(struct NUR_API_HANDLE *hNurApi);
+
+/** Set the state of a GPIO output pin.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param gpio    GPIO number, a NUR_GPIO* value (zero-based).
+ * @param state   Non-zero for high, zero for low.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if the module reports a different state
+ *         afterwards (e.g. the pin is not an output), or another NUR_ERROR_* code.
+ * @sa NurApiGetGPIOStatus()
+ */
 int NURAPICONV NurApiSetGPIOStatus(struct NUR_API_HANDLE *hNurApi, int gpio, int32_t state);
+
+/** Get the state of a GPIO pin.
+ *
+ * The result is in hNurApi->resp->gpioget.state (struct NUR_GPIO_PIN_STATE_RESULT): pin number,
+ * enabled, type and state.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param gpio    GPIO number, a NUR_GPIO* value (zero-based).
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetGPIOStatus()
+ */
 int NURAPICONV NurApiGetGPIOStatus(struct NUR_API_HANDLE *hNurApi, int gpio);
 
 // --- Gen2X ---
 
-/** @fn int NurApiGetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg)
+/** Get the Impinj Gen2X configuration.
  *
- * Get current gen2x config from NUR module.
+ * Needs firmware support (NUR_DC_GEN2X in the device caps). cfg is left unchanged if the
+ * response does not have the size of struct NUR_GEN2X_CONFIG.
  *
- * @sa NUR_GEN2X_CONFIG, NurApiSetGen2XConfig(), enum NUR_GEN2X_FLAGS
- *
- * @param	hNurApi		Handle to valid NurApi object instance.
- * @param	cfg				Pointer to a buffer that receives current gen2x config.
- *
- * @return	Zero when succeeded, On error non-zero error code is returned.
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param cfg     Receives the configuration.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiSetGen2XConfig(), enum NUR_GEN2X_FLAGS
  */
 int NURAPICONV NurApiGetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg);
 
-/** @fn int NurApiSetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg)
+/** Set the Impinj Gen2X configuration.
  *
- * Set new gen2x config to NUR module. This will store new setup in volatile memory.
- * If you need persistent setup, you'll need to call NurApiStoreCurrentSetup()
+ * The change is volatile: it is lost when the module restarts unless it is stored with
+ * NurApiStoreCurrentSetup().
  *
- * @sa NUR_GEN2X_CONFIG, NurApiGetGen2XConfig(), NurApiStoreCurrentSetup()
- *
- * @param	hNurApi		Handle to valid NurApi object instance.
- * @param	cfg				Pointer to a new gen2x config.
- *
- * @return	Zero when succeeded, On error non-zero error code is returned.
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param cfg     New configuration; NULL is rejected.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if cfg is NULL, or another NUR_ERROR_* code.
+ * @sa NurApiGetGen2XConfig(), NurApiStoreCurrentSetup()
  */
 int NURAPICONV NurApiSetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg);
 
 // --- Diagnostics ---
 
+/** Get the module's diagnostics report: uptime, temperature, error and tag counters.
+ *
+ * Needs firmware support (NUR_DC_DIAG in the device caps).
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param flags      NUR_DIAG_GETREPORT_* bits, e.g. NUR_DIAG_GETREPORT_RESET_STATS to zero the
+ *                   counters after reading them.
+ * @param report     Receives the report.
+ * @param reportSize Size of report in bytes; a longer response is cut to this size.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiDiagSetConfig()
+ */
 int NURAPICONV NurApiDiagGetReport(struct NUR_API_HANDLE *hNurApi, uint32_t flags, struct NUR_DIAG_REPORT *report, uint32_t reportSize);
+
+/** Configure when the module sends diagnostics reports as NUR_NOTIFY_DIAG notifications.
+ *
+ * @param hNurApi  Handle with transport and buffers set up.
+ * @param flags    NUR_DIAG_CFG_* bits (enum NUR_DIAG_CFG_FLAGS).
+ * @param interval Period of the periodic report in seconds.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiDiagGetConfig(), NurApiWaitEvent()
+ */
 int NURAPICONV NurApiDiagSetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t flags, uint32_t interval);
+
+/** Get the diagnostics report configuration.
+ *
+ * @param hNurApi  Handle with transport and buffers set up.
+ * @param flags    Receives the NUR_DIAG_CFG_* bits; may be NULL.
+ * @param interval Receives the report period in seconds; may be NULL.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_LENGTH if the response is too short, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiDiagSetConfig()
+ */
 int NURAPICONV NurApiDiagGetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t *flags, uint32_t *interval);
 
 // --- Firmware update ---
 
+/** Restart the module into its other firmware: from the application into the bootloader, or
+ *  from the bootloader back into the application.
+ *
+ * The module answers, then restarts. Wait, then check the new mode with NurApiGetMode(). A
+ * USB-connected module re-enumerates, so reopen its serial port.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiGetMode(), NurApiProgramApp()
+ */
 int NURAPICONV NurApiEnterBoot(struct NUR_API_HANDLE *hNurApi);
 
 #define NUR_APP_FIRST_PAGE ((64L * 1024L) / NUR_FLASH_PAGE_SIZE)
@@ -1212,22 +1759,118 @@ struct NUR_PRGPROGRESS_DATA
 /** Called while programming. Return 0 to continue, non-zero to stop programming */
 typedef int (*pProgramProgressFunction)(struct NUR_API_HANDLE *hNurApi, struct NUR_PRGPROGRESS_DATA *prg);
 
+/** Program a new application firmware image into the module.
+ *
+ * The module must be in bootloader mode ('B', see NurApiEnterBoot()). The image is written in
+ * NUR_FLASH_PAGE_SIZE pages (each retried up to 5 times) and then validated with a CRC-32;
+ * afterwards switch back to the application with NurApiEnterBoot(). If programming is
+ * interrupted, the module stays in the bootloader and can be programmed again.
+ * Each page write is about 270 bytes: the TX buffer must hold it.
+ *
+ * @param hNurApi   Handle with transport and buffers set up.
+ * @param prgFn     Progress callback, or NULL. Called with curPage -1 before the first page,
+ *                  before each page with the pages done so far, and at the end with
+ *                  curPage == totalPages, or with error set on failure. Returning non-zero
+ *                  stops programming with NUR_ERROR_NOT_READY.
+ * @param buffer    The firmware image (the whole file contents).
+ * @param bufferLen Image size in bytes.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiEnterBoot(), NurApiProgramBootloader()
+ */
 int NURAPICONV NurApiProgramApp(struct NUR_API_HANDLE *hNurApi, pProgramProgressFunction prgFn, uint8_t *buffer, uint32_t bufferLen);
+
+/** Program a new bootloader image into the module.
+ *
+ * As NurApiProgramApp(), but writes the bootloader from page 0. If this is interrupted the
+ * module may not start at all: update the bootloader only when told to, with a stable link
+ * and power.
+ *
+ * @param hNurApi   Handle with transport and buffers set up.
+ * @param prgFn     Progress callback, or NULL; see NurApiProgramApp().
+ * @param buffer    The bootloader image.
+ * @param bufferLen Image size in bytes.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiProgramApp()
+ */
 int NURAPICONV NurApiProgramBootloader(struct NUR_API_HANDLE *hNurApi, pProgramProgressFunction prgFn, uint8_t *buffer, uint32_t bufferLen);
+
+/** Program an image into the module's flash from a given page.
+ *
+ * The common implementation of NurApiProgramApp() and NurApiProgramBootloader(); use those.
+ *
+ * @param hNurApi     Handle with transport and buffers set up.
+ * @param prgFn       Progress callback, or NULL; see NurApiProgramApp().
+ * @param startPage   First flash page to write (NUR_APP_FIRST_PAGE or NUR_BL_FIRST_PAGE).
+ * @param validateCmd Command that validates the image afterwards (NUR_CMD_APPVALIDATE or
+ *                    NUR_CMD_BLVALIDATE), or 0 for none.
+ * @param buffer      The image.
+ * @param bufferLen   Image size in bytes.
+ * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @sa NurApiProgramApp()
+ */
 int NURAPICONV NurApiProgramBuffer(struct NUR_API_HANDLE *hNurApi, pProgramProgressFunction prgFn, uint16_t startPage, uint8_t validateCmd, uint8_t *buffer, uint32_t bufferLen);
 
 // --- Packets ---
 
+/** Send a command and wait for its response; the base of all other functions.
+ *
+ * Write the command's payload to the TX buffer after the header and command byte (from
+ * hNurApi->TxBuffer + 7) first. The response is then in hNurApi->resp, with respLen payload
+ * bytes after the command and status bytes. Packets that arrive meanwhile are passed on:
+ * notifications to UnsolEventHandler, responses to other commands to UnexpectedCmdHandler.
+ * Use it for commands this API has no function for; see the NUR protocol documentation.
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param cmd        Command code (NUR_CMD_*), or 0 to only wait for a notification.
+ * @param payloadLen Number of payload bytes in the TX buffer.
+ * @param timeout    How long to wait, in transport read calls (about milliseconds); the
+ *                   functions use DEF_TIMEOUT or DEF_LONG_TIMEOUT.
+ * @return The module's status for the command: NUR_SUCCESS or a module error (NUR_ERROR_*
+ *         below 0x1000); or an API error such as NUR_ERROR_TR_TIMEOUT,
+ *         NUR_ERROR_BUFFER_TOO_SMALL (RX buffer) or a transport error.
+ * @sa NurApiSetupPacket(), NurApiWaitEvent()
+ */
 NUR_API int NURAPICONV NurApiXchPacket(struct NUR_API_HANDLE *hNurApi, uint8_t cmd, uint16_t payloadLen, int timeout);
+
+/** Add the packet header and CRC around a command payload in the TX buffer, without sending it.
+ *
+ * Called by NurApiXchPacket(). The TX buffer length is not checked: it must hold
+ * payloadLen + 9 bytes.
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param cmd        Command code (NUR_CMD_*).
+ * @param payloadLen Number of payload bytes, already at hNurApi->TxBuffer + 7.
+ * @param flags      Packet header flags (PACKET_FLAG_*), normally 0.
+ * @param packetLen  Receives the total packet length in bytes.
+ * @return NUR_SUCCESS, or NUR_ERROR_PACKET_TOO_LONG if the packet would exceed NUR_MAX_SEND_SZ.
+ * @sa NurApiXchPacket()
+ */
 NUR_API int NURAPICONV NurApiSetupPacket(struct NUR_API_HANDLE *hNurApi, uint8_t cmd, uint16_t payloadLen, uint16_t flags, uint16_t *packetLen);
 
 // --- Utilities ---
 
 #ifdef HAVE_ERROR_MESSAGES
+/** Get a description of an error code, e.g. "Transport timeout" for NUR_ERROR_TR_TIMEOUT.
+ *
+ * Available when HAVE_ERROR_MESSAGES is defined; the strings take some flash.
+ *
+ * @param error A NUR_ERROR_* code.
+ * @return A constant string; "Unknown Error" for unknown codes.
+ */
 NUR_API const char * NURAPICONV NurApiGetErrorMessage(int error);
 #endif
 
 #ifndef IMPLEMENT_CRC16
+/** CRC-16 of the packets, provided by the application when IMPLEMENT_CRC16 is not defined.
+ *
+ * CRC-16/CCITT: polynomial 0x1021, not reflected, no final XOR. The API passes 0xFFFF as the
+ * initial crc. Use it to share a CRC routine, e.g. a hardware CRC unit, with the application.
+ *
+ * @param crc Initial or running CRC value.
+ * @param buf Data.
+ * @param len Data length in bytes.
+ * @return The updated CRC.
+ */
 extern uint16_t NurCRC16(uint16_t crc, uint8_t *buf, uint32_t len);
 #endif
 

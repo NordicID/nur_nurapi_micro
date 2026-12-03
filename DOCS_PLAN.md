@@ -86,16 +86,18 @@ member, or an output parameter), and whether the function is destructive or chan
   access, Lock, kill and permalock, Events, RF and antenna, GPIO, Gen2X, Diagnostics, Firmware update, Packets,
   Utilities. Move only comments and blank lines; reorder declarations only if a section would otherwise be split.
   (GPIO, Diagnostics and Packets were added for functions the original list missed.)
-- [ ] **P1.2** Document the connection and module info functions: `NurApiPing`, `NurApiGetVersions`,
+- [x] **P1.2** Document the connection and module info functions: `NurApiPing`, `NurApiGetVersions`,
   `NurApiGetReaderInfo`, `NurApiGetDeviceCaps`, `NurApiGetFWINFO`, `NurApiGetRegionInfo`, `NurApiSetBaudrate`,
-  `NurApiGetBaudrate`, `NurApiSetupPacket`, `NurApiXchPacket`.
-- [ ] **P1.3** Document the module setup and inventory functions: `NurApiGetModuleSetup`, `NurApiSetModuleSetup`,
+  `NurApiGetBaudrate`, `NurApiSetupPacket`, `NurApiXchPacket`. (Also `NurApiGetMode`, `NurApiGetAntennaMap`,
+  `NurApiModuleRestart`, `NurApiGetErrorMessage` and `NurCRC16`.)
+- [x] **P1.3** Document the module setup and inventory functions: `NurApiGetModuleSetup`, `NurApiSetModuleSetup`,
   `NurApiStoreCurrentSetup`, `NurApiInventory`, `NurApiInventoryEx`, `NurApiGet/SetInventoryReadConfig`,
   `NurApiFetchTags`, `NurApiFetchTagAt`, `NurApiParseTagXPC`, `NurApiClearTags`, `NurApiStopContinuous`,
-  `NurApiGetCustomHoptableEx`.
-- [ ] **P1.4** Document the tag access functions: `NurApiReadTag`, `NurApiWriteEPC`, `NurApiWriteEPCByEPC`,
+  `NurApiGetCustomHoptableEx`. (Also `NurApiScanSingle` and `NurApiTraceTag`.)
+- [x] **P1.4** Document the tag access functions: `NurApiReadTag`, `NurApiWriteEPC`, `NurApiWriteEPCByEPC`,
   `NurApiWriteTagByEPC`, `NurApiWriteSingulatedTag32`, `NurApiWriteTag`, `NurApiSetLockRaw`, `NurApiKillTag`,
-  `NurApiPermalock`. Mark the irreversible operations, and `NurApiWaitEvent`.
+  `NurApiPermalock`. Mark the irreversible operations, and `NurApiWaitEvent`. (Also the RF and antenna, GPIO,
+  Gen2X, diagnostics and firmware update functions, and the existing `@fn` comments rewritten to the same form.)
 - [ ] **P1.5** Document `struct NUR_API_HANDLE` member by member with `/**< */`: what the application must set,
   which members the API owns, and the transport callback contract (based on `examples/common/transport.h`). Also
   document the members of the parameter and response structs in `source/NurProtocol.h` that public functions use
