@@ -19,9 +19,13 @@ Standard library only; needs Python 3.8+.
 """
 
 import argparse
+import ast
+import collections
+import operator
 import os
 import re
 import sys
+import textwrap
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE_DIR = os.path.join(ROOT, "source")
@@ -31,10 +35,12 @@ DEFAULT_OUT = os.path.join(ROOT, "docs", "output")
 API_HEADER = "NurMicroApi.h"
 PROTOCOL_HEADER = "NurProtocol.h"
 CONFIG_HEADER = "NurApiConfig.h"
-HEADERS = (API_HEADER, PROTOCOL_HEADER)
+# NurMicroApi.h uses constants of NurProtocol.h (it includes it part way through), so parse
+# NurProtocol.h first: then every value is known when it is used.
+HEADERS = (PROTOCOL_HEADER, API_HEADER)
 
-# Conditions that are header guards or language checks, not configuration options.
-NOT_OPTIONS = re.compile(r"^(_\w*|__cplusplus)$")
+# #ifdef names that are header guards or language checks, not configuration options.
+NON_OPTION_GUARDS = re.compile(r"^!?(_\w*|__cplusplus)$")
 
 
 # --- Helpers -------------------------------------------------------------------------------
@@ -45,54 +51,52 @@ def read(path):
 
 
 def doc_text(comment):
-    """Text of a /** ... */ or /**< ... */ comment without the comment markers and leading '*'."""
+    """Text of a /** ... */ or /**< ... */ comment without the markers and leading '*'."""
+    if not comment:
+        return ""
     body = re.sub(r"^/\*\*<?|\*/$", "", comment.strip())
-    lines = [re.sub(r"^\s*\*(?!/) ?", "", line) for line in body.split("\n")]
-    while lines and not lines[0].strip():
-        lines.pop(0)
-    while lines and not lines[-1].strip():
-        lines.pop()
-    # Remove the common indentation (continuation lines of @param are indented).
-    indent = min((len(l) - len(l.lstrip()) for l in lines if l.strip()), default=0)
-    return "\n".join(l[indent:].rstrip() for l in lines)
+    lines = [re.sub(r"^\s*\*(?!/) ?", "", line).rstrip() for line in body.split("\n")]
+    return textwrap.dedent("\n".join(lines)).strip("\n")
 
 
 class Doc:
-    """A parsed doc comment: description paragraphs, @param, @return and @sa."""
+    """A parsed doc comment: description, @param, @return and @sa."""
 
-    def __init__(self, text):
-        self.text = text or ""
-        self.params = []      # [(name, text)]
+    def __init__(self, comment):
+        self.text = doc_text(comment)
+        self.params = []      # [[name, text]]
         self.returns = ""
-        self.see = []         # names
+        self.see = []         # names as written, e.g. "NurApiFetchTags()", "struct NUR_X"
         desc = []
-        current = None        # list the next continuation line appends to
+        current = desc        # where continuation lines go
         for line in self.text.split("\n"):
             m = re.match(r"\s*@(\w+)\s*(.*)$", line)
-            if m:
-                tag, rest = m.groups()
-                if tag == "param":
-                    pm = re.match(r"(\w+)\s*(.*)", rest)
-                    self.params.append([pm.group(1), pm.group(2)] if pm else ["", rest])
-                    current = self.params[-1]
-                elif tag in ("return", "returns"):
-                    self.returns = rest
-                    current = "return"
-                elif tag == "sa":
-                    self.see += [s.strip() for s in rest.split(",") if s.strip()]
-                    current = None
-                else:  # @fn and other tags carry nothing the reference uses
-                    current = None
+            if not m:
+                if not line.strip() and current is not desc:
+                    current = desc
+                if current is desc:
+                    desc.append(line)
+                elif isinstance(current, list):
+                    current[1] += " " + line.strip()
+                else:
+                    self.returns += " " + line.strip()
                 continue
-            if current is None:
-                desc.append(line)
-            elif not line.strip():
-                current = None
-                desc.append(line)
-            elif current == "return":
-                self.returns += " " + line.strip()
-            else:
-                current[1] += " " + line.strip()
+            tag, rest = m.groups()
+            if tag == "param":
+                pm = re.match(r"(\w+)\s*(.*)", rest)
+                self.params.append([pm.group(1), pm.group(2)] if pm else ["", rest])
+                current = self.params[-1]
+            elif tag in ("return", "returns"):
+                self.returns = rest
+                current = "return"
+            elif tag == "sa":
+                self.see += [s.strip() for s in rest.split(",") if s.strip()]
+                current = desc
+            elif tag == "fn":  # repeats the declaration
+                current = desc
+            else:  # @note, @warning, ...: keep the text in the description
+                desc.append(rest)
+                current = desc
         self.description = "\n".join(desc).strip()
 
     @property
@@ -106,32 +110,46 @@ class Doc:
 # --- Header model --------------------------------------------------------------------------
 
 class Item:
-    def __init__(self, kind, name, doc, header, section, conditions, **fields):
-        self.kind = kind              # function, enum, struct, typedef, define
+    """A function, enum, struct, typedef or define."""
+
+    def __init__(self, kind, name, comment, header, section, conditions, members=(), **fields):
+        self.kind = kind
         self.name = name
-        self.doc = Doc(doc)
+        self.doc = Doc(comment)
         self.header = header
         self.section = section
-        self.conditions = conditions  # [(macro, defined_required)]
+        self.conditions = conditions  # e.g. ["CONFIG_GENERIC_READ"], ["!IMPLEMENT_CRC16"]
+        self.members = list(members)
         self.__dict__.update(fields)
 
 
 class Member:
-    def __init__(self, name, ctype, doc, value=None, expr=None, in_union=False):
+    def __init__(self, name, ctype, comment, value=None, expr=None, in_union=False):
         self.name = name
         self.ctype = ctype
-        self.doc = doc_text(doc) if doc else ""
+        self.doc = doc_text(comment)
         self.value = value
         self.expr = expr
         self.in_union = in_union
 
 
+class ParseError(Exception):
+    pass
+
+
+Option = collections.namedtuple("Option", "name value enabled description")
+
+# Comment alternatives shared by the tokenizers: doc block, trailing member doc, other comments.
+COMMENTS = r"""
+    (?P<trail>/\*\*<.*?\*/)
+  | (?P<doc>/\*\*.*?\*/)
+  | (?P<comment>/\*.*?\*/|//[^\n]*)
+"""
+
 TOKEN = re.compile(r"""
-    (?P<doc>/\*\*(?!<).*?\*/)
-  | (?P<trail>/\*\*<.*?\*/)
-  | (?P<comment>/\*.*?\*/)
-  | (?P<line>//[^\n]*)
-  | (?P<pre>\#(?:[^\n\\]|\\.)*(?:\\\n(?:[^\n\\]|\\.)*)*)
+    (?P<line>//[^\n]*)
+  | """ + COMMENTS + r"""
+  | (?P<pre>\#(?:[^\n\\]|\\.)*)
   | (?P<typedef>typedef\b[^;]*;)
   | (?P<enum>enum\s*(?P<ename>\w*)\s*\{)
   | (?P<struct>struct\s+(?P<sname>\w+)\s*\{)
@@ -141,105 +159,114 @@ TOKEN = re.compile(r"""
   | (?P<stmt>[^;{}#/]+;)
 """, re.S | re.X)
 
+ENUM_TOKEN = re.compile(COMMENTS + r"""
+  | (?P<member>(?P<name>[A-Za-z_]\w*)\s*(?:=(?P<expr>(?:[^,/]|/(?![*/]))*))?,?)
+  | (?P<skip>\s+|.)
+""", re.S | re.X)
+
+STRUCT_TOKEN = re.compile(COMMENTS + r"""
+  | (?P<union>(?:union|struct)\s*\{)
+  | (?P<uclose>\}\s*(?P<uname>\w*)\s*;)
+  | (?P<member>[^;{}/]+;)
+  | (?P<skip>\s+|.)
+""", re.S | re.X)
+
+WHITESPACE = re.compile(r"\s+")
+SECTION = re.compile(r"//\s*---\s*(.+?)\s*-*\s*$")
+
 
 def strip_copyright(text):
     """Drop the license comment at the top of each file."""
     return re.sub(r"\A\s*/\*.*?Copyright.*?\*/", "", text, count=1, flags=re.S)
 
 
-def matching_brace(text, open_pos):
-    depth = 0
-    for i in range(open_pos, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    raise ValueError("unbalanced braces")
-
-
+# Integer evaluation of the constant expressions in enum values and #defines.
 C_NUMBER = re.compile(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\b")
+C_CAST = re.compile(r"\(\s*(?:unsigned\s+)?(?:long|int|short|char|u?int\d+_t)\s*\)")
+BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+          ast.Mod: operator.mod, ast.BitOr: operator.or_, ast.BitAnd: operator.and_,
+          ast.BitXor: operator.xor, ast.LShift: operator.lshift, ast.RShift: operator.rshift,
+          ast.Div: lambda a, b: int(a / b)}  # C division truncates toward zero
+UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos, ast.Invert: operator.invert}
 
 
 def c_eval(expr, known):
-    """Integer value of a simple C constant expression, or None."""
-    py = C_NUMBER.sub(r"\1", expr)
-    py = re.sub(r"\(\s*(?:unsigned\s+)?(?:long|int|short|char|uint\d+_t|int\d+_t)\s*\)", "", py)
-    py = py.replace("/", "//")
-    names = set(re.findall(r"[A-Za-z_]\w*", C_NUMBER.sub("", py)))
-    if not names <= set(known):
-        return None
+    """Integer value of a simple C constant expression, or None if it cannot be computed."""
+    def value(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, int):
+            return node.value
+        if isinstance(node, ast.Name) and node.id in known:
+            return known[node.id]
+        if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
+            return UNARY[type(node.op)](value(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in BINARY:
+            left, right = value(node.left), value(node.right)
+            if isinstance(node.op, ast.LShift) and not 0 <= right < 64:
+                raise ValueError("shift out of range")
+            return BINARY[type(node.op)](left, right)
+        raise ValueError("not a constant expression")
     try:
-        value = eval(py, {"__builtins__": {}}, {n: known[n] for n in names})
-    except Exception:
+        return value(ast.parse(C_CAST.sub("", C_NUMBER.sub(r"\1", expr)).strip(), mode="eval").body)
+    except (SyntaxError, ValueError, ZeroDivisionError):
         return None
-    return value if isinstance(value, int) else None
 
 
 def parse_enum_body(body, known):
     members = []
     pending = None
     next_value = 0
-    pattern = re.compile(r"""
-        (?P<trail>/\*\*<.*?\*/)
-      | (?P<doc>/\*\*.*?\*/)
-      | (?P<comment>/\*.*?\*/|//[^\n]*)
-      | (?P<member>(?P<name>[A-Za-z_]\w*)\s*(?:=\s*(?P<expr>(?:[^,/]|/(?![*/]))+?))?\s*(?:,|(?=\s*(?:/|$))))
-      | (?P<skip>\s+|.)
-    """, re.S | re.X)
-    for m in pattern.finditer(body):
-        if m.group("trail"):
-            if members:
-                members[-1].doc = doc_text(m.group("trail"))
-        elif m.group("doc"):
+    for m in ENUM_TOKEN.finditer(body):
+        kind = m.lastgroup
+        if kind == "trail" and members:
+            members[-1].doc = doc_text(m.group("trail"))
+        elif kind == "doc":
             pending = m.group("doc")
-        elif m.group("member"):
+        elif kind == "member":
             expr = (m.group("expr") or "").strip() or None
             value = c_eval(expr, known) if expr else next_value
-            member = Member(m.group("name"), None, pending, value=value, expr=expr)
-            members.append(member)
+            members.append(Member(m.group("name"), None, pending, value=value, expr=expr))
             pending = None
             if value is not None:
-                known[member.name] = value
-                next_value = value + 1
-            else:
-                next_value = None
+                known[m.group("name")] = value
+            next_value = None if value is None else value + 1
     return members
 
 
 def parse_struct_body(body):
     members = []
     pending = None
-    union_depth = 0
-    pattern = re.compile(r"""
-        (?P<trail>/\*\*<.*?\*/)
-      | (?P<doc>/\*\*.*?\*/)
-      | (?P<comment>/\*.*?\*/|//[^\n]*)
-      | (?P<union>(?:union|struct)\s*\{)
-      | (?P<close>\}\s*\w*\s*;)
-      | (?P<member>[^;{}/]+;)
-      | (?P<skip>\s+|.)
-    """, re.S | re.X)
-    for m in pattern.finditer(body):
-        if m.group("trail"):
-            if members:
-                members[-1].doc = doc_text(m.group("trail"))
-        elif m.group("doc"):
+    unions = []  # open nested unions: index in members where each one starts
+    for m in STRUCT_TOKEN.finditer(body):
+        kind = m.lastgroup
+        if kind == "trail" and members:
+            members[-1].doc = doc_text(m.group("trail"))
+        elif kind == "doc":
             pending = m.group("doc")
-        elif m.group("union"):
-            union_depth += 1
-        elif m.group("close"):
-            union_depth -= 1
-        elif m.group("member"):
+        elif kind == "union":
+            unions.append(len(members))
+        elif kind == "uclose" and unions:
+            start = unions.pop()
+            if m.group("uname"):  # named union: members are reached through it
+                for member in members[start:]:
+                    member.name = "%s.%s" % (m.group("uname"), member.name)
+        elif kind == "member":
             decl = " ".join(m.group("member").rstrip(";").split())
             mm = re.match(r"(.*?)(\w+)\s*((?:\[[^\]]*\])*)$", decl)
             if mm:
-                ctype = (mm.group(1).strip() + (" " + mm.group(3) if mm.group(3) else "")).strip()
-                members.append(Member(mm.group(2), ctype.replace(" *", "*"), pending,
-                                      in_union=union_depth > 0))
+                ctype = c_type(mm.group(1)) + (" " + mm.group(3) if mm.group(3) else "")
+                members.append(Member(mm.group(2), ctype.strip(), pending, in_union=bool(unions)))
             pending = None
     return members
+
+
+def c_type(text):
+    """Normalized type: 'struct X*' and 'struct X *' both become 'struct X *'."""
+    return re.sub(r"\s*\*", " *", " ".join(text.split())).replace("* *", "**").strip()
+
+
+def c_decl(ctype, name):
+    ctype = c_type(ctype)
+    return ctype + name if ctype.endswith("*") else "%s %s" % (ctype, name)
 
 
 def parse_params(args):
@@ -250,29 +277,49 @@ def parse_params(args):
         if not a or a == "void":
             continue
         m = re.match(r"(.*?)(\w+)$", a)
-        out.append((m.group(1).strip(), m.group(2)) if m else (a, ""))
+        out.append((c_type(m.group(1)), m.group(2)) if m else (a, ""))
     return out
 
 
 class Header:
     def __init__(self, name, known):
         self.name = name
-        self.path = os.path.join(SOURCE_DIR, name)
-        self.text = strip_copyright(read(self.path).replace("\r\n", "\n"))
+        self.raw = read(os.path.join(SOURCE_DIR, name))
+        self.text = strip_copyright(self.raw)
         self.items = []
         self.known = known  # integer values of enum members and defines, shared across headers
         self.parse()
 
+    def line_of(self, pos):
+        return self.text.count("\n", 0, pos) + 1
+
+    def braced(self, open_pos):
+        """(body, end) of the {...}; declaration starting with the '{' at open_pos."""
+        depth = 0
+        for i in range(open_pos, len(self.text)):
+            if self.text[i] == "{":
+                depth += 1
+            elif self.text[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    semi = self.text.find(";", i)
+                    if semi < 0:
+                        break
+                    return self.text[open_pos + 1:i], semi + 1
+        raise ParseError("%s:%d: unbalanced braces" % (self.name, self.line_of(open_pos)))
+
     def parse(self):
         text = self.text
         pos = 0
-        pending = None
+        pending = None   # doc comment waiting for its declaration
         section = None
-        stack = []  # active conditions: (macro, defined_required) or None for other #if
+        stack = []       # conditions of the enclosing #if blocks
         while pos < len(text):
-            ws = re.match(r"\s+", text[pos:])
+            ws = WHITESPACE.match(text, pos)
             if ws:
-                pos += ws.end()
+                if pending and ws.group().count("\n") > 1:
+                    pending = None  # a blank line detaches a doc comment from what follows
+                pos = ws.end()
                 continue
             m = TOKEN.match(text, pos)
             if not m:  # something the grammar does not know: skip the line
@@ -280,188 +327,140 @@ class Header:
                 pos = len(text) if nl < 0 else nl + 1
                 pending = None
                 continue
-            kind = next(k for k in ("doc", "trail", "comment", "line", "pre", "typedef", "enum",
-                                    "struct", "fwd", "externc", "close", "stmt")
-                        if m.group(k) is not None)
-            end = m.end()
-            conds = [c for c in stack if c and not NOT_OPTIONS.match(c[0])]
+            kind = m.lastgroup
+            pos = m.end()
+            conds = [c for c in stack if not NON_OPTION_GUARDS.match(c)]
             if kind == "doc":
                 pending = m.group("doc")
-            elif kind in ("comment", "trail"):
-                pass
-            elif kind == "line":
-                sm = re.match(r"//\s*---\s*(.+?)\s*-*\s*$", m.group("line"))
+                continue
+            if kind in ("comment", "trail"):
+                continue
+            if kind == "line":
+                sm = SECTION.match(m.group("line"))
                 if sm:
                     section = sm.group(1)
                     pending = None
-            elif kind == "pre":
+                continue
+            if kind == "pre":
                 self.preprocessor(m.group("pre"), stack, pending, section, conds)
-                pending = None
             elif kind == "typedef":
                 decl = " ".join(m.group("typedef").split())
                 fm = re.search(r"\(\s*\*\s*(\w+)\s*\)", decl)
                 name = fm.group(1) if fm else re.findall(r"(\w+)\s*;$", decl)[0]
-                self.items.append(Item("typedef", name, doc_text(pending) if pending else "",
-                                       self.name, section, conds, decl=decl))
-                pending = None
+                self.items.append(Item("typedef", name, pending, self.name, section, conds, decl=decl))
             elif kind == "enum":
-                close = matching_brace(text, m.end() - 1)
-                semi = text.index(";", close)
-                members = parse_enum_body(text[m.end():close], self.known)
-                self.items.append(Item("enum", m.group("ename") or None,
-                                       doc_text(pending) if pending else "", self.name,
-                                       section, conds, members=members))
-                pending = None
-                end = semi + 1
+                body, pos = self.braced(m.end() - 1)
+                self.items.append(Item("enum", m.group("ename") or None, pending, self.name, section,
+                                       conds, members=parse_enum_body(body, self.known)))
             elif kind == "struct":
-                close = matching_brace(text, m.end() - 1)
-                semi = text.index(";", close)
-                self.items.append(Item("struct", m.group("sname"),
-                                       doc_text(pending) if pending else "", self.name,
-                                       section, conds, members=parse_struct_body(text[m.end():close])))
-                pending = None
-                end = semi + 1
+                body, pos = self.braced(m.end() - 1)
+                self.items.append(Item("struct", m.group("sname"), pending, self.name, section,
+                                       conds, members=parse_struct_body(body)))
             elif kind == "stmt":
                 self.statement(m.group("stmt"), pending, section, conds)
-                pending = None
-            else:  # forward declarations, extern "C" braces
-                pending = None
-            pos = end
+            pending = None
 
     def preprocessor(self, line, stack, pending, section, conds):
-        line = re.sub(r"\\\n", " ", line)
-        m = re.match(r"#\s*(\w+)\s*(.*)", line, re.S)
+        m = re.match(r"#\s*(\w+)\s*(.*)", re.sub(r"\\\n", " ", line), re.S)
         if not m:
             return
-        directive, rest = m.group(1), m.group(2).strip()
-        if directive in ("ifdef", "ifndef"):
-            stack.append((rest.split()[0], directive == "ifdef"))
+        directive, rest = m.group(1), re.sub(r"/\*.*?\*/|//.*", "", m.group(2), flags=re.S).strip()
+        if directive == "ifdef":
+            stack.append(rest)
+        elif directive == "ifndef":
+            stack.append("!" + rest)
         elif directive == "if":
-            stack.append(None)
-        elif directive == "else" and stack and stack[-1]:
-            stack[-1] = (stack[-1][0], not stack[-1][1])
+            stack.append(rest)
+        elif directive == "elif" and stack:
+            stack[-1] = rest
+        elif directive == "else" and stack:
+            top = stack[-1]
+            if re.match(r"!\w+$", top):
+                stack[-1] = top[1:]
+            elif re.match(r"\w+$", top):
+                stack[-1] = "!" + top
+            else:
+                stack[-1] = "!(%s)" % top
         elif directive == "endif" and stack:
             stack.pop()
         elif directive == "define":
-            dm = re.match(r"(\w+)(\()?\s*(.*)", rest, re.S)
-            name, function_like, value = dm.group(1), dm.group(2), dm.group(3)
-            trail = re.search(r"/\*\*<(.*?)\*/", value, re.S)
-            doc = doc_text("/**<" + trail.group(1) + "*/") if trail else (doc_text(pending) if pending else "")
+            dm = re.match(r"(\w+)(\([^)]*\))?\s*(.*)", m.group(2), re.S)
+            name, params, value = dm.groups()
+            trail = re.search(r"/\*\*<.*?\*/", value, re.S)
             value = re.sub(r"/\*.*?\*/|//.*", "", value, flags=re.S).strip()
-            number = None if function_like else c_eval(value, self.known) if value else None
+            number = c_eval(value, self.known) if value and not params else None
             if number is not None:
                 self.known[name] = number
-            self.items.append(Item("define", name, doc, self.name, section, conds,
-                                   value=value, number=number, function_like=bool(function_like)))
+            self.items.append(Item("define", name, trail.group(0) if trail else pending, self.name,
+                                   section, conds, value=value, number=number, params=params))
 
     def statement(self, stmt, pending, section, conds):
         decl = " ".join(stmt.split())
-        m = re.match(r"(?:NUR_API\s+)?(?:extern\s+)?(.*?)\bNURAPICONV\s+(NurApi\w+)\s*\((.*)\)\s*;$", decl)
-        if not m:
-            m = re.match(r"(?:extern\s+)(.*?)\b(NurCRC16)\s*\((.*)\)\s*;$", decl)
+        m = (re.match(r"(?:NUR_API\s+)?(?:extern\s+)?(.*?)\bNURAPICONV\s+(NurApi\w+)\s*\((.*)\)\s*;$", decl)
+             or re.match(r"extern\s+(.*?)\b(NurCRC16)\s*\((.*)\)\s*;$", decl))
         if not m:
             return
-        ret, name, args = m.group(1).strip(), m.group(2), m.group(3)
-        prototype = "%s %s(%s);" % (ret, name, ", ".join(
-            ("%s %s" % (t, n)).replace("* ", "*").replace(" *", " *") for t, n in parse_params(args)))
-        prototype = re.sub(r"\s+\*", " *", prototype)
-        self.items.append(Item("function", name, doc_text(pending) if pending else "", self.name,
-                               section, conds, ret=ret, params=parse_params(args),
-                               prototype=prototype))
-
-    def of_kind(self, kind):
-        return [i for i in self.items if i.kind == kind]
+        ret, name, params = c_type(m.group(1)), m.group(2), parse_params(m.group(3))
+        prototype = "%s(%s);" % (c_decl(ret, name), ", ".join(c_decl(t, n) for t, n in params))
+        self.items.append(Item("function", name, pending, self.name, section, conds,
+                               ret=ret, params=params, prototype=prototype))
 
 
 def config_options():
-    """Options in NurApiConfig.h: [(name, value, enabled, description)]."""
-    lines = read(os.path.join(SOURCE_DIR, CONFIG_HEADER)).replace("\r\n", "\n").split("\n")
+    """Options of NurApiConfig.h, including the commented-out ones."""
     options = []
     comment = []
     in_block = False
-    for line in lines:
+    for line in read(os.path.join(SOURCE_DIR, CONFIG_HEADER)).split("\n"):
         s = line.strip()
         if in_block:
-            comment.append(s.rstrip("*/").strip())
             in_block = "*/" not in s
+            comment.append(re.sub(r"\*/.*", "", s).strip())
             continue
         m = re.match(r"(//)?\s*#define\s+(\w+)\s*(.*)$", s)
-        if m and not NOT_OPTIONS.match(m.group(2)):
-            desc = " ".join(c for c in comment if c and not c.startswith("Copyright"))
-            options.append((m.group(2), m.group(3).strip(), not m.group(1), desc))
+        if m and not NON_OPTION_GUARDS.match(m.group(2)):
+            desc = " ".join(c for c in comment if c and "Copyright" not in c)
+            options.append(Option(m.group(2), m.group(3).strip(), not m.group(1), desc))
             comment = []
         elif s.startswith("/*"):
-            comment = [s.lstrip("/*").rstrip("*/").strip()]
             in_block = "*/" not in s
+            comment = [re.sub(r"^/\*+|\*/.*$", "", s).strip()]
         elif s.startswith("//"):
-            comment.append(s.lstrip("/").strip())
+            comment.append(s[2:].strip())
         elif not s:
             comment = []
     return options
 
 
-class Api:
-    """Everything parsed from the headers."""
-
-    def __init__(self):
-        # NurMicroApi.h uses constants of NurProtocol.h, which it includes part way through:
-        # parse twice so that the second pass knows every value.
-        known = {}
-        for _ in range(2):
-            self.headers = {name: Header(name, known) for name in HEADERS}
-        self.items = [i for h in self.headers.values() for i in h.items]
-        self.functions = [i for i in self.headers[API_HEADER].of_kind("function")]
-        self.options = config_options()
-
-    def of_kind(self, kind):
-        return [i for i in self.items if i.kind == kind]
-
-    def names(self):
-        """Every identifier the headers define, for checking names used in the articles."""
-        out = set()
-        for i in self.items:
-            if i.name:
-                out.add(i.name)
-            for m in getattr(i, "members", []):
-                out.add(m.name)
-        out.update(o[0] for o in self.options)
-        return out
-
-
-# --- Version -------------------------------------------------------------------------------
-
-def project_version():
-    """MAJOR.MINOR.PATCH from NUR_MICRO_API_VERSION_* in NurMicroApi.h, read the same way as
-    scripts/version.sh (one '#define NAME <digits>' line per part)."""
-    text = read(os.path.join(SOURCE_DIR, API_HEADER)).replace("\r\n", "\n")
-    parts = []
-    for part in ("MAJOR", "MINOR", "PATCH"):
-        m = re.search(r"^#define[ \t]+NUR_MICRO_API_VERSION_%s[ \t]+([0-9]+)[ \t]*$" % part, text, re.M)
-        if not m:
-            return None
-        parts.append(m.group(1))
-    return ".".join(parts)
+def project_version(header_text):
+    """MAJOR.MINOR.PATCH from NUR_MICRO_API_VERSION_*, read the same way as scripts/version.sh
+    (one '#define NAME <digits>' line per part), or None if a part is missing."""
+    parts = [re.search(r"^#define[ \t]+NUR_MICRO_API_VERSION_%s[ \t]+([0-9]+)[ \t]*$" % p,
+                       header_text, re.M) for p in ("MAJOR", "MINOR", "PATCH")]
+    return ".".join(p.group(1) for p in parts) if all(parts) else None
 
 
 # --- Articles ------------------------------------------------------------------------------
 
-ARTICLE_LINK = re.compile(r"\]\((\d\d-[\w-]+\.md)(?:#([\w-]+))?\)")
-API_NAME = re.compile(r"`(?:struct |enum )?((?:NurApi|NUR_)\w*)(?:\(\))?`")
+Article = collections.namedtuple("Article", "file title markdown")
 
-
-def article_files():
-    if not os.path.isdir(ARTICLES_DIR):
-        return []
-    return sorted(f for f in os.listdir(ARTICLES_DIR) if re.match(r"\d\d-[\w-]+\.md$", f))
+ARTICLE_LINK = re.compile(r"\]\((?!https?:|#)([^)#\s]+\.md)(?:#([\w-]+))?\)")
+ARTICLE_FILE = re.compile(r"\d\d-[\w-]+\.md$")
+# API names an article writes in backticks: functions, NUR_* names, the handle's flag macros
+# and the configuration options.
+API_NAME = re.compile(r"`(?:struct |enum )?((?:NurApi\w+|NurCRC16|NUR_\w*[A-Za-z0-9]"
+                      r"|(?:RW|PACKET_FLAG|XPC|HAVE|CONFIG|IMPLEMENT|DEF)_\w*[A-Za-z0-9]))(?:\(\))?`")
 
 
 def load_articles():
-    """{file: (title, markdown)} in file order."""
-    out = {}
-    for f in article_files():
-        md = read(os.path.join(ARTICLES_DIR, f)).replace("\r\n", "\n").strip()
-        m = re.match(r"# (.+)", md)
-        out[f] = (m.group(1).strip() if m else None, md)
+    if not os.path.isdir(ARTICLES_DIR):
+        return []
+    out = []
+    for f in sorted(os.listdir(ARTICLES_DIR)):
+        if ARTICLE_FILE.match(f):
+            md = read(os.path.join(ARTICLES_DIR, f)).strip()
+            m = re.match(r"# (.+)", md)
+            out.append(Article(f, m.group(1).strip() if m else None, md))
     return out
 
 
@@ -469,15 +468,41 @@ def strip_code_blocks(md):
     return re.sub(r"^```.*?^```", "", md, flags=re.S | re.M)
 
 
+# --- API -----------------------------------------------------------------------------------
+
+class Api:
+    """Everything parsed from the headers and the articles."""
+
+    def __init__(self):
+        known = {}
+        self.headers = {name: Header(name, known) for name in HEADERS}
+        self.items = [i for name in HEADERS for i in self.headers[name].items]
+        self.functions = [i for i in self.headers[API_HEADER].items if i.kind == "function"]
+        self.options = config_options()
+        self.version = project_version(self.headers[API_HEADER].raw)
+        self.articles = load_articles()
+
+    def of_kind(self, kind):
+        return [i for i in self.items if i.kind == kind]
+
+    def names(self):
+        """Every identifier the headers define."""
+        out = {o.name for o in self.options}
+        for i in self.items:
+            if i.name:
+                out.add(i.name)
+            out.update(m.name for m in i.members)
+        return out
+
+
 # --- Checks --------------------------------------------------------------------------------
 
 def check(api):
     """List of problems; empty when everything is fine."""
     problems = []
-    if project_version() is None:
+    if api.version is None:
         problems.append("%s: NUR_MICRO_API_VERSION_MAJOR/MINOR/PATCH not found" % API_HEADER)
 
-    function_names = {f.name for f in api.functions}
     for f in api.functions:
         where = "%s: %s()" % (API_HEADER, f.name)
         if not f.doc.text:
@@ -488,9 +513,7 @@ def check(api):
         if documented != declared:
             problems.append(where + ": @param names %s do not match the parameters %s"
                             % (documented, declared))
-        for name, text in f.doc.params:
-            if not text.strip():
-                problems.append(where + ": @param %s has no description" % name)
+        problems += [where + ": @param %s has no description" % n for n, t in f.doc.params if not t.strip()]
         if f.ret != "void" and not f.doc.returns:
             problems.append(where + ": no @return")
         if not f.doc.description:
@@ -498,29 +521,28 @@ def check(api):
         if not f.section:
             problems.append(where + ": not under a '// --- Section ---' marker")
 
-    # Every function and NUR_* name a doc comment mentions must exist (comments copied from
-    # the full NurApi name functions and structs this API does not have).
+    # Every name a doc comment mentions must exist: comments copied from the full NurApi
+    # name functions and structs this API does not have.
     names = api.names()
     for item in api.items:
-        texts = "\n".join([item.doc.text] + [m.doc for m in getattr(item, "members", [])])
-        where = "%s: %s %s" % (item.header, item.kind, item.name or "(anonymous)")
-        for name in sorted(set(re.findall(r"\b(NurApi\w+)\s*\(", texts))):
-            if name not in function_names:
-                problems.append("%s mentions %s(), which does not exist" % (where, name))
-        for name in sorted(set(re.findall(r"\b(NUR_[A-Z0-9_]*[A-Z0-9])\b(?!\*)", texts))):
-            if name not in names:
-                problems.append("%s mentions %s, which does not exist" % (where, name))
+        texts = "\n".join([item.doc.text] + [m.doc for m in item.members])
+        mentioned = set(re.findall(r"\b(NurApi\w+)\s*\(", texts))
+        mentioned |= set(re.findall(r"\b(NUR_\w*[A-Za-z0-9])\b(?!\*)", texts))
+        mentioned |= {re.sub(r"^(?:struct|enum)\s+|\(\)$", "", s) for s in item.doc.see}
+        for name in sorted(mentioned - names):
+            problems.append("%s: %s %s mentions %s, which does not exist"
+                            % (item.header, item.kind, item.name or "(anonymous)", name))
 
-    articles = load_articles()
-    titles = {f: t for f, (t, _) in articles.items()}
-    for f, (title, md) in articles.items():
-        if not title:
-            problems.append("docs/articles/%s: must start with a '# Title' line" % f)
-        for target, _anchor in ARTICLE_LINK.findall(md):
-            if target not in titles:
-                problems.append("docs/articles/%s: link to missing article %s" % (f, target))
-        for name in sorted(set(API_NAME.findall(strip_code_blocks(md))) - names):
-            problems.append("docs/articles/%s: `%s` is not defined in the headers" % (f, name))
+    files = {a.file for a in api.articles}
+    for a in api.articles:
+        where = "docs/articles/%s" % a.file
+        if not a.title:
+            problems.append(where + ": must start with a '# Title' line")
+        for target, _anchor in ARTICLE_LINK.findall(a.markdown):
+            if not ARTICLE_FILE.match(target) or target not in files:
+                problems.append(where + ": link to %s is not an article (use NN-name.md)" % target)
+        for name in sorted(set(API_NAME.findall(strip_code_blocks(a.markdown))) - names):
+            problems.append(where + ": `%s` is not defined in the headers" % name)
     return problems
 
 
@@ -533,16 +555,19 @@ def main(argv=None):
                     help="only check doc comments, references, articles and API names")
     args = ap.parse_args(argv)
 
-    api = Api()
+    try:
+        api = Api()
+    except ParseError as e:
+        print(e, file=sys.stderr)
+        return 1
     problems = check(api)
     if problems:
-        for p in problems:
-            print(p, file=sys.stderr)
+        print("\n".join(problems), file=sys.stderr)
         print("%d problem(s)" % len(problems), file=sys.stderr)
         return 1
     if args.check:
         print("OK: %d functions, %d articles, version %s"
-              % (len(api.functions), len(load_articles()), project_version()))
+              % (len(api.functions), len(api.articles), api.version))
         return 0
     print("Building the outputs is not implemented yet (Phase 4).", file=sys.stderr)
     return 1
