@@ -331,19 +331,20 @@ struct NUR_HEADER
 #define CS_STARTBYTE    0xFF
 #define HDR_SIZE sizeof(struct NUR_HEADER)
 
+/** One tag, as passed to the fetch callback (pFetchTagsFunction). Valid only during the callback: epcData points into the RX buffer. The metadata fields are set only when fetching with includeMeta. */
 struct NUR_IDBUFFER_ENTRY
 {
-	int8_t rssi;
-	uint8_t scaledRssi;
-	uint16_t timestamp;
-	uint32_t freq;
-	uint8_t dataLen;
-	uint16_t pc;
-	uint8_t channel;
-	uint8_t antennaId;
-	uint8_t epcLen;
+	int8_t rssi;	/**< RSSI in dBm. */
+	uint8_t scaledRssi;	/**< RSSI scaled to 0-100. */
+	uint16_t timestamp;	/**< Module timestamp in ms (tag phase with NUR_OPFLAGS_EN_TAG_PHASE). */
+	uint32_t freq;	/**< Frequency in kHz (exact BLF in Hz with NUR_OPFLAGS_EN_EXACT_BLF). */
+	uint8_t dataLen;	/**< Bytes of inventory read data after the EPC; 0 without inventory read. */
+	uint16_t pc;	/**< Tag PC word. */
+	uint8_t channel;	/**< Channel index in the hop table. */
+	uint8_t antennaId;	/**< Zero-based ID of the antenna that read the tag. */
+	uint8_t epcLen;	/**< EPC length in bytes. */
 	/* EPC + associated data */
-	uint8_t *epcData;
+	uint8_t *epcData;	/**< EPC, followed by dataLen bytes of inventory read data. */
 } NUR_PACKED;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -388,79 +389,86 @@ struct NUR_CMD_SCANSINGLE_PARAMS
 	uint16_t timeout;
 } NUR_PACKED;
 
+/** Parameters of NurApiInventory(). */
 struct NUR_CMD_INVENTORY_PARAMS
 {
-	uint8_t Q;
-	uint8_t session;
-	uint8_t rounds;
+	uint8_t Q;	/**< Q value 1-15 (2^Q slots per round); 0 = automatic. */
+	uint8_t session;	/**< Session, NUR_SESSION_S0 to NUR_SESSION_S3. */
+	uint8_t rounds;	/**< Query rounds; 0 = automatic. */
 } NUR_PACKED;
 
+/** One Gen2 Select filter of NurApiInventoryEx(). */
 struct NUR_CMD_INVENTORYEX_FILTER
 {
-	uint8_t truncate;
-	uint8_t target;
-	uint8_t action;
-	uint8_t bank;
-	uint32_t address;
-	uint8_t maskbitlen;
-	uint8_t maskdata[NUR_MAX_SELMASK];
+	uint8_t truncate;	/**< Truncated replies; not supported, use 0. */
+	uint8_t target;	/**< Flag the filter changes: NUR_SESSION_S0 to NUR_SESSION_S3, or NUR_SESSION_SL. */
+	uint8_t action;	/**< What happens to matching and non-matching tags, a NUR_FACTION_* value. */
+	uint8_t bank;	/**< Memory bank the mask is compared with (enum NUR_BANK). */
+	uint32_t address;	/**< Bit address of the mask in bank (the EPC starts at bit 32 of the EPC bank). */
+	uint8_t maskbitlen;	/**< Mask length in bits. */
+	uint8_t maskdata[NUR_MAX_SELMASK];	/**< Mask; only the first (maskbitlen + 7) / 8 bytes are sent. */
 } NUR_PACKED;
 
+/** Parameters of NurApiInventoryEx(). */
 struct NUR_CMD_INVENTORYEX_PARAMS
 {
-	uint8_t flags;
-	uint8_t Q;
-	uint8_t session;
-	uint8_t rounds;
-	uint16_t transitTime;
-	uint8_t inventoryTarget;
-	uint8_t inventorySelState;
-	uint8_t filterCount;
-	struct NUR_CMD_INVENTORYEX_FILTER filters[NUR_MAX_FILTERS];
+	uint8_t flags;	/**< Inventory flags; 0 for normal use. */
+	uint8_t Q;	/**< Q value 1-15; 0 = automatic. */
+	uint8_t session;	/**< Session, NUR_SESSION_S0 to NUR_SESSION_S3. */
+	uint8_t rounds;	/**< Query rounds; 0 = automatic. */
+	uint16_t transitTime;	/**< Transit time in ms; 0 = not used. */
+	uint8_t inventoryTarget;	/**< Queried session flag value, a NUR_INVTARGET_* value. */
+	uint8_t inventorySelState;	/**< Which tags are queried by their SL flag, a NUR_SELSTATE_* value. */
+	uint8_t filterCount;	/**< Number of used entries in filters, 0 to NUR_MAX_FILTERS. */
+	struct NUR_CMD_INVENTORYEX_FILTER filters[NUR_MAX_FILTERS];	/**< Select filters, applied in order before the inventory. */
 } NUR_PACKED;
 
+/** Inventory read configuration: NurApiSetInventoryReadConfig() and the result of NurApiGetInventoryReadConfig(). */
 struct NUR_CMD_IRCONFIG_PARAMS
 {
-  uint8_t active;	// On / off control; 1 means on.
-  uint8_t type;		// Type for inventory + read: 0 = EPC + data, 1 = data only (returned in the EPC field).
-  uint8_t bank;
-  uint32_t wAddress;
-  uint8_t wLength;
+  uint8_t active;	/**< 1 = on, 0 = off. */
+  uint8_t type;	/**< NUR_IR_EPCDATA: EPC and data; NUR_IR_DATAONLY: data only, returned in the EPC field. */
+  uint8_t bank;	/**< Memory bank to read (enum NUR_BANK). */
+  uint32_t wAddress;	/**< Word address to start reading at. */
+  uint8_t wLength;	/**< Number of words to read. */
 } NUR_PACKED;
 
+/** Selects the tag a tag access command operates on, when RW_SBP is set in the command's flags. */
 struct NUR_SINGULATIONBLOCK
 {
-	uint8_t bytestofollow;
-	uint8_t bank;
+	uint8_t bytestofollow;	/**< Set by the API. */
+	uint8_t bank;	/**< Memory bank the mask is compared with (enum NUR_BANK). */
 	union {
-		uint32_t address32;
-		uint64_t address64;
+		uint32_t address32;	/**< Bit address of the mask in bank (the EPC starts at bit 32 of the EPC bank). */
+		uint64_t address64;	/**< 64-bit bit address, used with the RW_EA1 flag. */
 	};
-	uint16_t maskbitlen;
-	uint8_t maskdata[NUR_MAX_SELMASK];
+	uint16_t maskbitlen;	/**< Mask length in bits, at most NUR_MAX_SELMASKBITS. */
+	uint8_t maskdata[NUR_MAX_SELMASK];	/**< Mask. */
 } NUR_PACKED;
 
+/** What NurApiReadTag() reads. */
 struct NUR_READBLOCK
 {
-	uint8_t bytestofollow;
-	uint8_t bank;
+	uint8_t bytestofollow;	/**< Set by the API. */
+	uint8_t bank;	/**< Memory bank to read (enum NUR_BANK). */
 	union {
-		uint32_t address32;
-		uint64_t address64;
+		uint32_t address32;	/**< Word address to start reading at. */
+		uint64_t address64;	/**< 64-bit word address, used with the RW_EA2 flag. */
 	};
-	uint8_t wordcount;
+	uint8_t wordcount;	/**< Number of words to read. */
 } NUR_PACKED;
 
+/** What NurApiWriteTag() writes. */
 struct NUR_WRITEBLOCK
 {
-	uint8_t bytestofollow;
-	uint8_t bank;
+	uint8_t bytestofollow;	/**< Set by the API. */
+	uint8_t bank;	/**< Memory bank to write (enum NUR_BANK). */
 	union {
-		uint32_t address32;
-		uint64_t address64;
+		uint32_t address32;	/**< Word address to start writing at. */
+		uint64_t address64;	/**< 64-bit word address, used with the RW_EA2 flag. */
 	};
-	uint8_t wordcount;
-	uint8_t data[255];
+	uint8_t wordcount;	/**< Number of words to write, 1-127. */
+	uint8_t data[255];	/**< Data to write, wordcount * 2 bytes. */
 } NUR_PACKED;
 
 struct NUR_WRITEBLOCK_EX
@@ -476,26 +484,29 @@ struct NUR_WRITEBLOCK_EX
 	uint8_t data[255];
 } NUR_PACKED;
 
+/** Gen2 lock payload of NurApiSetLockRaw(). */
 struct NUR_LOCKBLOCK
 {
-	uint8_t bytestofollow;
-	uint16_t mask;
-	uint16_t action;
+	uint8_t bytestofollow;	/**< Set by the API. */
+	uint16_t mask;	/**< Areas to change: two bits per area (see NurApiSetLockRaw()). */
+	uint16_t action;	/**< New state of each selected area: a NUR_LOCK_* value per two bits. */
 } NUR_PACKED;
 
+/** Block permalock of NurApiPermalock(). */
 struct NUR_PERMALOCKBLOCK
 {
-	uint8_t lock;
-	uint8_t bank;
-	uint32_t addr;
-	uint8_t range;
-	uint16_t wMask[255];
+	uint8_t lock;	/**< 0 = read the permalock bits; 1 = permalock the blocks set in wMask (irreversible). */
+	uint8_t bank;	/**< Memory bank, normally NUR_BANK_USER. */
+	uint32_t addr;	/**< First mask word; each word covers 16 blocks. */
+	uint8_t range;	/**< Number of mask words, 1-255. */
+	uint16_t wMask[255];	/**< Mask words when locking; the most significant bit is the first block. */
 } NUR_PACKED;
 
+/** One antenna ID to name mapping, from NurApiGetAntennaMap(). */
 struct NUR_ANTENNA_MAPPING
 {
-	int antennaId;
-	char name[NUR_MAX_MAPPINGLEN + 1];
+	int antennaId;	/**< Zero-based antenna ID. */
+	char name[NUR_MAX_MAPPINGLEN + 1];	/**< Antenna name, NUL-terminated. */
 } NUR_PACKED;
 
 struct NUR_SINGULATED_CMD_PARAMS
@@ -505,22 +516,24 @@ struct NUR_SINGULATED_CMD_PARAMS
 	struct NUR_SINGULATIONBLOCK sb;
 } NUR_PACKED;
 
+/** Parameters of NurApiReadTag(). */
 struct NUR_CMD_READ_PARAMS
 {
-	uint8_t flags;
-	uint32_t passwd;
+	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
-	struct NUR_SINGULATIONBLOCK sb;
-	struct NUR_READBLOCK rb;
+	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
+	struct NUR_READBLOCK rb;	/**< What to read. */
 } NUR_PACKED;
 
+/** Parameters of NurApiWriteTag(). */
 struct NUR_CMD_WRITE_PARAMS
 {
-	uint8_t flags;
-	uint32_t passwd;
+	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
-	struct NUR_SINGULATIONBLOCK sb;
-	struct NUR_WRITEBLOCK wb;
+	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
+	struct NUR_WRITEBLOCK wb;	/**< What to write. */
 } NUR_PACKED;
 
 struct NUR_CMD_BLWRITEEX_PARAMS
@@ -541,30 +554,33 @@ struct NUR_CMD_BLKERASE_PARAMS
 	struct NUR_READBLOCK erb;
 } NUR_PACKED;
 
+/** Parameters of NurApiSetLockRaw(). */
 struct NUR_CMD_LOCK_PARAMS
 {
-	uint8_t flags;
-	uint32_t passwd;
+	uint8_t flags;	/**< RW_SEC (needed: locking needs the secured state) and RW_SBP to select the tag. */
+	uint32_t passwd;	/**< Access password; 0 for a tag without one. */
 
-	struct NUR_SINGULATIONBLOCK sb;
-	struct NUR_LOCKBLOCK lb;
+	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
+	struct NUR_LOCKBLOCK lb;	/**< Lock payload. */
 } NUR_PACKED;
 
+/** Parameters of NurApiPermalock(). */
 struct NUR_CMD_PERMALOCK_PARAM
 {
-	uint8_t flags;
-	uint32_t passwd;
+	uint8_t flags;	/**< RW_SEC: use passwd. RW_SBP: use sb to select the tag. RW_EA1 / RW_EA2: 64-bit addresses in sb / in the data block. */
+	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
-	struct NUR_SINGULATIONBLOCK sb;
-	struct NUR_PERMALOCKBLOCK plb;
+	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
+	struct NUR_PERMALOCKBLOCK plb;	/**< Blocks to read or lock. */
 } NUR_PACKED;
 
+/** Parameters of NurApiKillTag(). */
 struct NUR_CMD_KILL_PARAMS
 {
-	uint8_t flags;
-	uint32_t passwd;
+	uint8_t flags;	/**< RW_SEC (needed) and RW_SBP to select the tag. */
+	uint32_t passwd;	/**< Kill password; must be non-zero. */
 
-	struct NUR_SINGULATIONBLOCK sb;
+	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
 } NUR_PACKED;
 
 struct NUR_NXP_PARAMS
@@ -588,16 +604,17 @@ struct NUR_MONZAQTPARAMS
 	struct NUR_SINGULATIONBLOCK sb;
 } NUR_PACKED;
 
+/** Parameters of NurApiTraceTag(). */
 struct NUR_CMD_TRACETAG_PARAMS
 {
-	uint8_t flags;
-	uint8_t bank;
+	uint8_t flags;	/**< NUR_TRACETAG_* bits, and RW_EA1 for a 64-bit address. */
+	uint8_t bank;	/**< Memory bank the mask is compared with (enum NUR_BANK). */
 	union {
-		uint32_t address32;
-		uint64_t address64;
+		uint32_t address32;	/**< Bit address of the mask in bank. */
+		uint64_t address64;	/**< 64-bit bit address, used with RW_EA1. */
 	};
-	uint8_t maskbitlen;
-	uint8_t maskdata[NUR_MAX_SELMASK];
+	uint8_t maskbitlen;	/**< Mask length in bits, at most 255. */
+	uint8_t maskdata[NUR_MAX_SELMASK];	/**< Mask. */
 } NUR_PACKED;
 
 struct NUR_CMD_PRODUCTION_CFG_PARAMS
@@ -636,18 +653,20 @@ struct NUR_CMD_SENSORS_PARAMS
 	uint8_t config[NUR_MAX_SENSORS * NUR_SZ_SENSOR_CONF];
 } NUR_PACKED;
 
+/** Settings of one GPIO pin. */
 struct NUR_GPIO_SETUP
 {
-	uint8_t enabled;
-	uint8_t type;
-	uint8_t edge;
-	uint8_t action;
+	uint8_t enabled;	/**< Non-zero if the pin is used. */
+	uint8_t type;	/**< Pin function, a NUR_GPIO_TYPE_* value. */
+	uint8_t edge;	/**< When the action triggers, a NUR_GPIO_EDGE_* value. */
+	uint8_t action;	/**< What a change does, a NUR_GPIO_ACT_* value. */
 } NUR_PACKED;
 
+/** GPIO configuration: NurApiSetGPIOConfig() and the result of NurApiGetGPIOConfig(). */
 struct NUR_CMD_CONFIGGPIO_PARAMS
 {
-	uint8_t flags;
-	struct NUR_GPIO_SETUP config[NUR_MAX_GPIO];
+	uint8_t flags;	/**< Bit n selects GPIO n. */
+	struct NUR_GPIO_SETUP config[NUR_MAX_GPIO];	/**< Settings of the selected GPIOs, packed from config[0] in increasing GPIO order. */
 } NUR_PACKED;
 
 struct NUR_GPIO_SETSTATE
@@ -700,32 +719,33 @@ struct NUR_AUTOTUNE_SETUP
 	int8_t threshold_dBm;	/**< Low level threshold in dBm. Do autotune if current reflected power worse than 'threshold_dBm' */
 } NUR_PACKED;
 
+/** Module settings: NurApiSetModuleSetup() and the result of NurApiGetModuleSetup(). Each field has a NUR_SETUP_* flag; flags tells which fields are valid. */
 struct NUR_CMD_LOADSETUP_PARAMS
 {
-	uint32_t flags;
-	uint32_t linkFreq;
-	uint8_t rxDecoding; // Miller
-	uint8_t txLevel;
-	uint8_t txModulation;
-	uint8_t regionId;
-	uint8_t inventoryQ;
-	uint8_t inventorySession;
-	uint8_t inventoryRounds;
-	uint8_t antennaMask;
-	uint16_t scanSingleTriggerTimeout;
-	uint16_t inventoryTriggerTimeout;
-	uint8_t selectedAntenna;
-	uint32_t opFlags;
-	uint8_t inventoryTarget;
-	uint8_t inventoryEpcLength;
-	struct NUR_RSSI_FILTER readRssiFilter;
-	struct NUR_RSSI_FILTER writeRssiFilter;
-	struct NUR_RSSI_FILTER inventoryRssiFilter;
+	uint32_t flags;	/**< NUR_SETUP_* bits of the valid fields. */
+	uint32_t linkFreq;	/**< Backscatter link frequency in Hz: 160000, 256000 or 320000. */
+	uint8_t rxDecoding;	/**< Tag data encoding, a NUR_RXDECODING_* value (FM0, Miller-2, -4 or -8). */
+	uint8_t txLevel;	/**< TX level: 0 is the maximum power; each step lowers it by txAttnStep dB (device caps). */
+	uint8_t txModulation;	/**< NUR_TXMODULATION_ASK or NUR_TXMODULATION_PRASK. */
+	uint8_t regionId;	/**< Region, a NUR_REGIONID_* value. */
+	uint8_t inventoryQ;	/**< Default Q; 0 = automatic. */
+	uint8_t inventorySession;	/**< Default session, NUR_SESSION_S0 to NUR_SESSION_S3. */
+	uint8_t inventoryRounds;	/**< Default query rounds; 0 = automatic. */
+	uint8_t antennaMask;	/**< Enabled antennas 1-4 (NUR_ANTENNAMASK_* bits); prefer antennaMaskEx. */
+	uint16_t scanSingleTriggerTimeout;	/**< Timeout of the GPIO-triggered single scan, in ms. */
+	uint16_t inventoryTriggerTimeout;	/**< Timeout of the GPIO-triggered inventory, in ms. */
+	uint8_t selectedAntenna;	/**< Zero-based antenna ID for single-antenna use, or NUR_ANTENNAID_AUTOSELECT. */
+	uint32_t opFlags;	/**< NUR_OPFLAGS_* bits, e.g. to enable notifications. */
+	uint8_t inventoryTarget;	/**< Default queried session flag, a NUR_INVTARGET_* value. */
+	uint8_t inventoryEpcLength;	/**< EPC length filter in bytes; 0xFF reports tags of any EPC length. */
+	struct NUR_RSSI_FILTER readRssiFilter;	/**< RSSI limits for tag reads. */
+	struct NUR_RSSI_FILTER writeRssiFilter;	/**< RSSI limits for tag writes. */
+	struct NUR_RSSI_FILTER inventoryRssiFilter;	/**< RSSI limits for inventory. */
 
-	uint16_t readTO;
-	uint16_t writeTO;
-	uint16_t lockTO;
-	uint16_t killTO;
+	uint16_t readTO;	/**< Tag read timeout in ms. */
+	uint16_t writeTO;	/**< Tag write timeout in ms. */
+	uint16_t lockTO;	/**< Tag lock timeout in ms. */
+	uint16_t killTO;	/**< Tag kill timeout in ms. */
 
 	/** Defines how the periodic auto-inventory power saving is configured.
 	 * When in use, reader will be power save mode while no tags in view.
@@ -754,10 +774,10 @@ struct NUR_CMD_LOADSETUP_PARAMS
 	uint8_t rxSensitivity;
 
 	// ADDED NUR2 7.0
-	uint8_t rfProfile;
+	uint8_t rfProfile;	/**< RF profile, a NUR_RF_PROFILE_* value (NUR2 firmware 7.0 and later). */
 
 	// ADDED NUR2 7.5, NanoNur 10.2
-	uint16_t toSleepTime;
+	uint16_t toSleepTime;	/**< Idle time before the module sleeps, 0 = never (needs NUR_DC_SLEEP). */
 } NUR_PACKED;
 
 struct NUR_CMD_BEEP_PARAMS
@@ -892,18 +912,20 @@ struct NUR_GEN2X_CONFIG
 
 #define NUR_CMD_DIAG_REPORT_RESP NUR_DIAG_REPORT
 
+/** Tuning result of one band. */
 struct NUR_TUNERESULT
 {
-	int32_t I;
-	int32_t Q;
-	int32_t dBm;
+	int32_t I;	/**< I component. */
+	int32_t Q;	/**< Q component. */
+	int32_t dBm;	/**< Reflected power in dBm * 1000. */
 } NUR_PACKED;
 
+/** Result of NurApiTuneAntenna(). */
 struct NUR_CMD_TUNEANTENNA_RESP
 {
-	int32_t antenna;
-	int32_t resrv[3];
-	struct NUR_TUNERESULT bands[NR_TUNEBANDS];
+	int32_t antenna;	/**< Zero-based antenna ID. */
+	int32_t resrv[3];	/**< Reserved. */
+	struct NUR_TUNERESULT bands[NR_TUNEBANDS];	/**< Result per band. */
 } NUR_PACKED;
 
 struct NUR_SINGLETUNE_RESP
@@ -913,37 +935,42 @@ struct NUR_SINGLETUNE_RESP
 	struct NUR_TUNERESULT result;
 } NUR_PACKED;
 
+/** Result of NurApiGetBaudrate(). */
 struct NUR_CMD_BAUDRATE_RESP
 {
-	uint8_t setting;
+	uint8_t setting;	/**< Baud rate, a NUR_BR_* value. */
 } NUR_PACKED;
 
+/** Result of NurApiPing(). */
 struct NUR_CMD_PING_RESP
 {
 	char status[2];
 } NUR_PACKED;
 
+/** Result of NurApiGetMode(). */
 struct NUR_CMD_GETMODE_RESP
 {
-	char type;
+	char type;	/**< 'A' application or 'B' bootloader. */
 } NUR_PACKED;
 
+/** Result of NurApiScanSingle(). */
 struct NUR_CMD_SCANSINGLE_RESP
 {
-	uint8_t antennaID;
-	int8_t rssi;
-	uint8_t scaledRssi;
-	uint8_t epcdata[NUR_MAX_EPC_LENGTH];
-	uint8_t epcLen; // NOTE: Does not come in response from module, calculated from packet size
+	uint8_t antennaID;	/**< Zero-based ID of the antenna that read the tag. */
+	int8_t rssi;	/**< RSSI in dBm. */
+	uint8_t scaledRssi;	/**< RSSI scaled to 0-100. */
+	uint8_t epcdata[NUR_MAX_EPC_LENGTH];	/**< EPC. */
+	uint8_t epcLen;	/**< EPC length in bytes; computed by the API from the response size. */
 } NUR_PACKED;
 
+/** Result of NurApiInventory() and NurApiInventoryEx(). */
 struct NUR_CMD_INVENTORY_RESP
 {
-	uint16_t numTagsFound;
-	uint16_t numTagsMem;
-	uint8_t roundsDone;
-	uint16_t collisions;
-	uint8_t Q;
+	uint16_t numTagsFound;	/**< Tags found in this inventory. */
+	uint16_t numTagsMem;	/**< Tags in the module's tag buffer: fetch these. */
+	uint8_t roundsDone;	/**< Query rounds done. */
+	uint16_t collisions;	/**< Collisions detected. */
+	uint8_t Q;	/**< Q value at the end of the inventory. */
 } NUR_PACKED;
 
 enum NUR_NXPCMD_EASALARM_FLAGS
@@ -963,13 +990,14 @@ struct NUR_CMD_MZ4_RESP
 	uint16_t qtParam;
 } NUR_PACKED;
 
+/** Result of NurApiTraceTag(). */
 struct NUR_CMD_TRACETAG_RESP
 {
-	int8_t rssi;
-	uint8_t scaledRssi;
-	uint8_t antennaID;
-	uint8_t epcdata[NUR_MAX_EPC_LENGTH];
-	uint8_t epcLen; // NOTE: Does not come in response from module, calculated from packet size
+	int8_t rssi;	/**< RSSI in dBm. */
+	uint8_t scaledRssi;	/**< RSSI scaled to 0-100. */
+	uint8_t antennaID;	/**< Zero-based ID of the antenna that read the tag. */
+	uint8_t epcdata[NUR_MAX_EPC_LENGTH];	/**< EPC. */
+	uint8_t epcLen;	/**< EPC length in bytes; computed by the API from the response size. */
 } NUR_PACKED;
 
 #define RINFO_NAME_LENGTH		16
@@ -978,54 +1006,56 @@ struct NUR_CMD_TRACETAG_RESP
 #define RINFO_HWVERSION_LEN		8
 #define RINFO_FCCID_LEN			48
 
+/** Result of NurApiGetReaderInfo(). The strings are not NUL-terminated: use the length before each one. */
 struct NUR_CMD_READERINFO_RESP
 {
-	uint32_t version;
-	uint8_t serialLen;
-	char serial[RINFO_SERIAL_LEN];
-	uint8_t altSerialLen;
-	char altSerial[RINFO_ALTSERIAL_LEN];
-	uint8_t nameLen;
-	char name[RINFO_NAME_LENGTH];
-	uint8_t fccIdLen;
-	char fccId[RINFO_FCCID_LEN];
-	uint8_t hwVersionLen;
-	char hwVersion[RINFO_HWVERSION_LEN];
-	uint8_t swVersion[3];
-	uint8_t numGpio;
-	uint8_t numSensors;
-	uint8_t numRegions;
-	uint8_t numAntennas;
-	uint8_t maxAntennas; // Added in 4.9
+	uint32_t version;	/**< Format version of this information. */
+	uint8_t serialLen;	/**< Length of serial. */
+	char serial[RINFO_SERIAL_LEN];	/**< Serial number. */
+	uint8_t altSerialLen;	/**< Length of altSerial. */
+	char altSerial[RINFO_ALTSERIAL_LEN];	/**< Alternative serial number. */
+	uint8_t nameLen;	/**< Length of name. */
+	char name[RINFO_NAME_LENGTH];	/**< Module name. */
+	uint8_t fccIdLen;	/**< Length of fccId. */
+	char fccId[RINFO_FCCID_LEN];	/**< FCC ID. */
+	uint8_t hwVersionLen;	/**< Length of hwVersion. */
+	char hwVersion[RINFO_HWVERSION_LEN];	/**< Hardware version. */
+	uint8_t swVersion[3];	/**< Firmware version: major, minor and build character. */
+	uint8_t numGpio;	/**< Number of GPIO pins. */
+	uint8_t numSensors;	/**< Number of sensors. */
+	uint8_t numRegions;	/**< Number of supported regions. */
+	uint8_t numAntennas;	/**< Number of antennas. */
+	uint8_t maxAntennas;	/**< Maximum number of antennas. */
 } NUR_PACKED;
 
 #define SZ_DEVCAPS		128
+/** Result of NurApiGetDeviceCaps(). */
 struct NUR_CMD_DEVCAPS_RESP
 {
-	uint32_t dwSize;
-	uint32_t flagSet1;
-	uint32_t flagSet2;
+	uint32_t dwSize;	/**< Size of this structure in bytes. */
+	uint32_t flagSet1;	/**< NUR_DC_* feature bits (enum NUR_DEVCAPS_F1). */
+	uint32_t flagSet2;	/**< More feature bits; reserved. */
 
-	int32_t maxTxdBm;
-	int32_t txAttnStep;
-	uint16_t maxTxmW;
-	uint16_t txSteps;
+	int32_t maxTxdBm;	/**< TX power at TX level 0, in dBm. */
+	int32_t txAttnStep;	/**< TX power step per TX level, in dB. */
+	uint16_t maxTxmW;	/**< Maximum TX power in mW. */
+	uint16_t txSteps;	/**< Number of TX levels. */
 
-	uint16_t szTagBuffer;
-	uint16_t curCfgMaxAnt;
-	uint16_t curCfgMaxGPIO;
+	uint16_t szTagBuffer;	/**< Size of the module's tag buffer, in tags. */
+	uint16_t curCfgMaxAnt;	/**< Antennas in the current configuration. */
+	uint16_t curCfgMaxGPIO;	/**< GPIO pins in the current configuration. */
 
-	uint16_t chipVersion;
-	uint16_t moduleType;
-	uint32_t moduleConfigFlags;
-	uint16_t ver2Level;
+	uint16_t chipVersion;	/**< RFID chip, a NUR_CHIPVER_* value. */
+	uint16_t moduleType;	/**< Module type, a NUR_MODULETYPE_* value. */
+	uint32_t moduleConfigFlags;	/**< Module configuration flags. */
+	uint16_t ver2Level;	/**< Gen2 version 2 support level. */
 
-	uint32_t secChipMajorVersion;
-	uint32_t secChipMinorVersion;
-	uint32_t secChipMaintenanceVersion;
-	uint32_t secChipReleaseVersion;
+	uint32_t secChipMajorVersion;	/**< Security chip version, major. */
+	uint32_t secChipMinorVersion;	/**< Security chip version, minor. */
+	uint32_t secChipMaintenanceVersion;	/**< Security chip version, maintenance. */
+	uint32_t secChipReleaseVersion;	/**< Security chip version, release. */
 
-	uint8_t res[SZ_DEVCAPS - 8*sizeof(uint32_t) - 2*sizeof(int) - 8*sizeof(uint16_t)];
+	uint8_t res[SZ_DEVCAPS - 8*sizeof(uint32_t) - 2*sizeof(int) - 8*sizeof(uint16_t)];	/**< Reserved. */
 } NUR_PACKED;
 
 struct NUR_CMD_ETHDEVCONFIG_RESP
@@ -1050,15 +1080,16 @@ struct NUR_CMD_ETHDEVCONFIG_RESP
 	uint8_t reserved[8];
 } NUR_PACKED;
 
+/** Result of NurApiGetRegionInfo(). */
 struct NUR_CMD_REGIONINFO_RESP
 {
-	uint8_t regionId;
-	uint32_t baseFreq;
-	uint32_t channelSpacing;
-	uint8_t channelCount;
-	uint32_t channelTime;
-	uint8_t nameLen;
-	char name[64];
+	uint8_t regionId;	/**< Region, a NUR_REGIONID_* value. */
+	uint32_t baseFreq;	/**< Frequency of the first channel in kHz. */
+	uint32_t channelSpacing;	/**< Channel spacing in kHz. */
+	uint8_t channelCount;	/**< Number of channels. */
+	uint32_t channelTime;	/**< Time on one channel in ms. */
+	uint8_t nameLen;	/**< Length of name. */
+	char name[64];	/**< Region name, NUL-terminated by the API. */
 } NUR_PACKED;
 
 struct NUR_CMD_IOCHANGE_RESP
@@ -1079,47 +1110,52 @@ struct NUR_CMD_TRIGGERREAD_RESP
 #define NUR_CMD_SENSORS_RESP		NUR_CMD_SENSORS_PARAMS
 #define NUR_CMD_CONFIGGPIO_RESP		NUR_CMD_CONFIGGPIO_PARAMS
 
+/** State of one GPIO pin. */
 struct NUR_GPIO_PIN_STATE
 {
-  uint8_t number;
-  uint8_t state;
+  uint8_t number;	/**< GPIO number. */
+  uint8_t state;	/**< Pin state. */
 } NUR_PACKED;
 
+/** Result of NurApiSetGPIOStatus(). */
 struct NUR_CMD_SETGPIO_RESP
 {
-  uint8_t mask;
+  uint8_t mask;	/**< Bits of the GPIOs in the response. */
   union {
-    struct NUR_GPIO_PIN_STATE state;
+    struct NUR_GPIO_PIN_STATE state;	/**< State of the GPIO that was set. */
     struct NUR_GPIO_PIN_STATE states[NUR_MAX_GPIO];
   };
 } NUR_PACKED;
 
+/** State and configuration of one GPIO pin. */
 struct NUR_GPIO_PIN_STATE_RESULT
 {
-	uint8_t number;
-	uint8_t enabled;
-	uint8_t type;
-	uint8_t state;
+	uint8_t number;	/**< GPIO number. */
+	uint8_t enabled;	/**< Non-zero if the pin is used. */
+	uint8_t type;	/**< Pin function, a NUR_GPIO_TYPE_* value. */
+	uint8_t state;	/**< Pin state. */
 } NUR_PACKED;
 
+/** Result of NurApiGetGPIOStatus(). */
 struct NUR_CMD_GETGPIO_RESP
 {
-  uint8_t mask;
+  uint8_t mask;	/**< Bits of the GPIOs in the response. */
   union {
-    struct NUR_GPIO_PIN_STATE_RESULT state;
+    struct NUR_GPIO_PIN_STATE_RESULT state;	/**< The requested GPIO. */
     struct NUR_GPIO_PIN_STATE_RESULT states[NUR_MAX_GPIO];
   };
 } NUR_PACKED;
 
+/** Result of NurApiGetVersions(). */
 struct NUR_CMD_VERSION_RESP
 {
-	uint8_t mode;
-	uint8_t vMajor;
-	uint8_t vMinor;
-	uint8_t vBuild;
-	uint8_t otherMajor;
-	uint8_t otherMinor;
-	uint8_t otherBuild;
+	uint8_t mode;	/**< 'A' if the application runs, 'B' if the bootloader runs. */
+	uint8_t vMajor;	/**< Running firmware, major version. */
+	uint8_t vMinor;	/**< Running firmware, minor version. */
+	uint8_t vBuild;	/**< Running firmware, build character (e.g. 'A'). */
+	uint8_t otherMajor;	/**< Other firmware, major version. */
+	uint8_t otherMinor;	/**< Other firmware, minor version. */
+	uint8_t otherBuild;	/**< Other firmware, build character. */
 } NUR_PACKED;
 
 struct NUR_CMD_GETREFPOWER_RESP
@@ -1129,20 +1165,22 @@ struct NUR_CMD_GETREFPOWER_RESP
 	int32_t div;
 } NUR_PACKED;
 
+/** Result of NurApiGetReflectedPowerEx(). */
 struct NUR_CMD_GETREFPOWEREX_RESP
 {
-	int32_t iPart;
-	int32_t qPart;
-	int32_t div;
-	uint32_t freqKhz;
+	int32_t iPart;	/**< I component. */
+	int32_t qPart;	/**< Q component. */
+	int32_t div;	/**< Divider of the I and Q components. */
+	uint32_t freqKhz;	/**< Frequency used, in kHz. */
 } NUR_PACKED;
 
+/** Result of NurApiPermalock() when reading the permalock bits. */
 struct NUR_CMD_PERMALOCK_RD_RESP
 {
-	uint8_t bank;			/* From bank */
-	uint32_t addr;			/* Starting from addr */
-	uint8_t nMask;			/* Number of mask words */
-	uint16_t wResp[255];	/* Max range is 1...255, BYTE value. */
+	uint8_t bank;	/**< Memory bank. */
+	uint32_t addr;	/**< First mask word. */
+	uint8_t nMask;	/**< Number of mask words. */
+	uint16_t wResp[255];	/**< Mask words; the most significant bit is the first block. */
 } NUR_PACKED;
 
 struct NUR_ANTMAP_RESP
@@ -1190,41 +1228,42 @@ struct NUR_CUSTOMHOP_PARAMS_EX
 	uint32_t freqs[NUR_MAX_CUSTOM_FREQS];  /**< Frequencies in kHz. Number of populated antries is stated with the 'count'. */
 } NUR_PACKED;
 
+/** A response or notification in the RX buffer; hApi->resp points to it and it is overwritten by the next call. Which union member is valid depends on the command: see each function. */
 struct NUR_CMD_RESP
 {
-	uint8_t cmd;
-	uint8_t status;
+	uint8_t cmd;	/**< Command code of the response, or NUR_NOTIFY_* for a notification. */
+	uint8_t status;	/**< Module status: NUR_SUCCESS or a module error code. */
 
 	union {
-		struct NUR_CMD_PING_RESP			ping;
-		struct NUR_CMD_GETMODE_RESP		    mode;
-		struct NUR_CMD_INVENTORY_RESP	    inventory;
-		struct NUR_CMD_LOADSETUP_PARAMS		loadsetup;
-		struct NUR_CMD_BAUDRATE_RESP	    baudrate;
-		struct NUR_CMD_SCANSINGLE_RESP	    scansingle;
-		struct NUR_CMD_TRACETAG_RESP		tracetag;
-		struct NUR_CMD_REGIONINFO_RESP		regioninfo;
-		struct NUR_CMD_READERINFO_RESP		readerinfo;
-		struct NUR_CMD_SENSORS_RESP			sensors;
-		struct NUR_CMD_CONFIGGPIO_RESP		gpioconfig;
-		struct NUR_CMD_SETGPIO_RESP			gpioset;
-		struct NUR_CMD_GETGPIO_RESP			gpioget;
-		struct NUR_CMD_TUNEANTENNA_RESP		antennatune;
-		struct NUR_CMD_MZ4_RESP				mz4;
-    	struct NUR_CMD_VERSION_RESP			versions;
-    	struct NUR_SINGLETUNE_RESP			tuneres;
-		struct NUR_CMD_DEVCAPS_RESP			devcaps;
-		struct NUR_CMD_IRCONFIG_PARAMS		irconfig;
-		struct NUR_CUSTOMHOP_PARAMS_EX		customhop;
-		struct NUR_CMD_GETREFPOWER_RESP		getrefpower;
-		struct NUR_CMD_GETREFPOWEREX_RESP	getrefpowerex;
-		struct NUR_HOPEVENT_DATA			hopeventdata;
-		struct NUR_TUNEEVENT_DATA			tuneeventdata;
-		struct NUR_CMD_PERMALOCK_RD_RESP	permalock;
-		struct NUR_CMD_DIAG_REPORT_RESP     diagreport;
-		struct NUR_GEN2X_CONFIG gen2x;
+		struct NUR_CMD_PING_RESP			ping;	/**< NurApiPing(). */
+		struct NUR_CMD_GETMODE_RESP		    mode;	/**< NurApiGetMode(). */
+		struct NUR_CMD_INVENTORY_RESP	    inventory;	/**< NurApiInventory(), NurApiInventoryEx(). */
+		struct NUR_CMD_LOADSETUP_PARAMS		loadsetup;	/**< NurApiGetModuleSetup(), NurApiSetModuleSetup(). */
+		struct NUR_CMD_BAUDRATE_RESP	    baudrate;	/**< NurApiGetBaudrate(). */
+		struct NUR_CMD_SCANSINGLE_RESP	    scansingle;	/**< NurApiScanSingle(). */
+		struct NUR_CMD_TRACETAG_RESP		tracetag;	/**< NurApiTraceTag(). */
+		struct NUR_CMD_REGIONINFO_RESP		regioninfo;	/**< NurApiGetRegionInfo(). */
+		struct NUR_CMD_READERINFO_RESP		readerinfo;	/**< NurApiGetReaderInfo(). */
+		struct NUR_CMD_SENSORS_RESP			sensors;	/**< Sensor configuration (no function in this API). */
+		struct NUR_CMD_CONFIGGPIO_RESP		gpioconfig;	/**< NurApiGetGPIOConfig(). */
+		struct NUR_CMD_SETGPIO_RESP			gpioset;	/**< NurApiSetGPIOStatus(). */
+		struct NUR_CMD_GETGPIO_RESP			gpioget;	/**< NurApiGetGPIOStatus(). */
+		struct NUR_CMD_TUNEANTENNA_RESP		antennatune;	/**< NurApiTuneAntenna(). */
+		struct NUR_CMD_MZ4_RESP				mz4;	/**< Impinj Monza 4 QT (no function in this API). */
+    	struct NUR_CMD_VERSION_RESP			versions;	/**< NurApiGetVersions(). */
+    	struct NUR_SINGLETUNE_RESP			tuneres;	/**< Single-band tuning (no function in this API). */
+		struct NUR_CMD_DEVCAPS_RESP			devcaps;	/**< NurApiGetDeviceCaps(). */
+		struct NUR_CMD_IRCONFIG_PARAMS		irconfig;	/**< NurApiGetInventoryReadConfig(). */
+		struct NUR_CUSTOMHOP_PARAMS_EX		customhop;	/**< NurApiGetCustomHoptableEx(). */
+		struct NUR_CMD_GETREFPOWER_RESP		getrefpower;	/**< Reflected power (no function in this API). */
+		struct NUR_CMD_GETREFPOWEREX_RESP	getrefpowerex;	/**< NurApiGetReflectedPowerEx(). */
+		struct NUR_HOPEVENT_DATA			hopeventdata;	/**< NUR_NOTIFY_HOPEVENT notification. */
+		struct NUR_TUNEEVENT_DATA			tuneeventdata;	/**< NUR_NOTIFY_AUTOTUNE notification. */
+		struct NUR_CMD_PERMALOCK_RD_RESP	permalock;	/**< NurApiPermalock() when reading. */
+		struct NUR_CMD_DIAG_REPORT_RESP     diagreport;	/**< NUR_NOTIFY_DIAG notification; NurApiDiagGetReport() copies it. */
+		struct NUR_GEN2X_CONFIG gen2x;	/**< NurApiGetGen2XConfig(). */
 
-		uint8_t rawdata[1];
+		uint8_t rawdata[1];	/**< Payload bytes, hApi->respLen of them. */
 	};
 } NUR_PACKED;
 

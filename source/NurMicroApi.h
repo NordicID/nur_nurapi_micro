@@ -967,41 +967,60 @@ enum NUR_ERRORCODES
 
 struct NUR_API_HANDLE;
 
+/** Transport read function, provided by the application.
+ *
+ * Read whatever has arrived, up to bufferLen bytes, into buffer. When nothing arrives, wait about
+ * 1 ms and return NUR_ERROR_TR_TIMEOUT: the API has no clock of its own, so its timeouts count
+ * calls to this function and this wait makes them approximately milliseconds.
+ * Always set *bytesRead, also to 0 on timeout.
+ *
+ * @return NUR_SUCCESS with *bytesRead > 0, NUR_ERROR_TR_TIMEOUT when nothing arrived, or
+ *         another NUR_ERROR_* code (e.g. NUR_ERROR_TR_NOT_CONNECTED) when the link failed.
+ */
 typedef int (*pTransportReadDataFunction)(struct NUR_API_HANDLE *hNurApi, uint8_t *buffer, uint32_t bufferLen, uint32_t *bytesRead);
+/** Transport write function, provided by the application.
+ *
+ * Send all bufferLen bytes and set *bytesWritten. Do not return before the data is sent or
+ * copied elsewhere: the API reuses the buffer right after this returns.
+ *
+ * @return NUR_SUCCESS, or a NUR_ERROR_* code.
+ */
 typedef int (*pTransportWriteDataFunction)(struct NUR_API_HANDLE *hNurApi, uint8_t *buffer, uint32_t bufferLen, uint32_t *bytesWritten);
 
+/** Callback for a received packet that no command is waiting for; the packet is in
+ *  hNurApi->resp. Do not call NurApi functions from it: the call in progress would be broken. */
 typedef void (*pUnsolEventHandler)(struct NUR_API_HANDLE *hNurApi);
 
+/** Callback for each fetched tag (NurApiFetchTags(), NurApiFetchTagAt()). The tag is valid only
+ *  during the call. Return NUR_SUCCESS to continue, non-zero to stop fetching. */
 typedef int (*pFetchTagsFunction)(struct NUR_API_HANDLE *hNurApi, struct NUR_IDBUFFER_ENTRY *tag);
 
+/** The API handle: transport functions, buffers and the last response.
+ *
+ * The API keeps no other state per handle and allocates no memory. Zero the handle, set the
+ * transport functions and the buffers, then call NurApi functions with it. The packet parser
+ * has one global state, so use one handle at a time, from one thread.
+ */
 struct NUR_API_HANDLE
 {
-	void *UserData;
+	void *UserData;	/**< For the application, e.g. the transport's state. Not used by the API. */
 
-	/*
-		Transport:
-		Implement the read & write functionality.
-		Physical transport can be anything that Sampo or NUR module currently supports: UART, USB or Ethernet.
-	*/
-	pTransportReadDataFunction TransportReadDataFunction;
-	pTransportWriteDataFunction TransportWriteDataFunction;
+	pTransportReadDataFunction TransportReadDataFunction;	/**< Required: reads from the link. */
+	pTransportWriteDataFunction TransportWriteDataFunction;	/**< Required: writes to the link. */
 
-	/*
-		Packet handler can call this funtion to pass events to an application.
-	*/
-	pUnsolEventHandler UnsolEventHandler;
-    pUnsolEventHandler UnexpectedCmdHandler;
-    pUnsolEventHandler IgnoredByteHandler;
+	pUnsolEventHandler UnsolEventHandler;	/**< Optional: called for each notification (NUR_NOTIFY_*), also during other commands. */
+    pUnsolEventHandler UnexpectedCmdHandler;	/**< Optional: called for a response to a command other than the one being waited for. */
+    pUnsolEventHandler IgnoredByteHandler;	/**< Optional: called for each received byte that does not start a packet. */
 
-	uint8_t *TxBuffer;
-	uint32_t TxBufferLen;
+	uint8_t *TxBuffer;	/**< Required: buffer for one outgoing command; also stages received bytes. Not bounds-checked when a command is built: size it for the largest command sent. */
+	uint32_t TxBufferLen;	/**< Size of TxBuffer in bytes. */
 
-	uint8_t *RxBuffer;
-	uint32_t RxBufferLen;
-	uint32_t RxBufferUsed;
+	uint8_t *RxBuffer;	/**< Required: buffer for one complete response; must hold the largest response received. */
+	uint32_t RxBufferLen;	/**< Size of RxBuffer in bytes. */
+	uint32_t RxBufferUsed;	/**< Owned by the API. */
 
-	uint32_t respLen;
-	struct NUR_CMD_RESP *resp;
+	uint32_t respLen;	/**< Set by the API: payload bytes in resp after cmd and status. */
+	struct NUR_CMD_RESP *resp;	/**< Set by the API: the last response, in RxBuffer. Overwritten by the next call. */
 };
 
 // --- Connection and module info ---
@@ -1207,8 +1226,8 @@ NUR_API int NURAPICONV NurApiClearTags(struct NUR_API_HANDLE *hNurApi);
  * read the tags with NurApiFetchTags() or NurApiFetchTagAt(). Uses the DEF_LONG_TIMEOUT timeout.
  *
  * @param hNurApi Handle with transport and buffers set up.
- * @param params  Q, session and rounds for this inventory (Q 0 = automatic, rounds 0 = module
- *                default), or NULL to use the module setup's values.
+ * @param params  Q, session and rounds for this inventory (0 = automatic for each), or NULL to
+ *                use the module setup's values.
  * @return NUR_SUCCESS, NUR_ERROR_NO_TAG when no tag answered (normally not a failure), or
  *         another NUR_ERROR_* code.
  * @sa NurApiClearTags(), NurApiInventoryEx(), NurApiFetchTagAt()

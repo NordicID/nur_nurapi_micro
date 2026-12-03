@@ -98,12 +98,15 @@ member, or an output parameter), and whether the function is destructive or chan
   `NurApiWriteTagByEPC`, `NurApiWriteSingulatedTag32`, `NurApiWriteTag`, `NurApiSetLockRaw`, `NurApiKillTag`,
   `NurApiPermalock`. Mark the irreversible operations, and `NurApiWaitEvent`. (Also the RF and antenna, GPIO,
   Gen2X, diagnostics and firmware update functions, and the existing `@fn` comments rewritten to the same form.)
-- [ ] **P1.5** Document `struct NUR_API_HANDLE` member by member with `/**< */`: what the application must set,
+- [x] **P1.5** Document `struct NUR_API_HANDLE` member by member with `/**< */`: what the application must set,
   which members the API owns, and the transport callback contract (based on `examples/common/transport.h`). Also
   document the members of the parameter and response structs in `source/NurProtocol.h` that public functions use
   (`NUR_CMD_*_PARAMS`, `NUR_IDBUFFER_ENTRY`, `NUR_CUSTOMHOP_PARAMS_EX` and the `resp` union types).
-- [ ] **P1.6** Check that only comments changed: CI is green, and the Cortex-M0 `arm-none-eabi-size` output is the
+- [x] **P1.6** Check that only comments changed: CI is green, and the Cortex-M0 `arm-none-eabi-size` output is the
   same as on `master`.
+  Verified locally after every Phase 1 commit: gcc objects of `NurMicroApi.c` are byte-identical to `master` in the
+  default, sample (`nur_sample_config.h`) and MCU (`nur_mcu_config.h`, `-Os`) configurations, and the CMake build of
+  the samples (`-Werror`) passes. The CI run, including `arm-none-eabi-size`, happens on the PR.
 
 **Done when:** every `NUR_API` declaration has a doc comment whose `@param` names match its parameters. Phase 2's
 `--check` enforces this.
