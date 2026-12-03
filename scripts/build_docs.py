@@ -287,6 +287,7 @@ class Header:
         self.raw = read(os.path.join(SOURCE_DIR, name))
         self.text = strip_copyright(self.raw)
         self.items = []
+        self.tested = set()  # macros only tested with #ifdef / #if, e.g. NUR_INCLUDE_CONFIG
         self.known = known  # integer values of enum members and defines, shared across headers
         self.parse()
 
@@ -365,6 +366,8 @@ class Header:
         if not m:
             return
         directive, rest = m.group(1), re.sub(r"/\*.*?\*/|//.*", "", m.group(2), flags=re.S).strip()
+        if directive in ("ifdef", "ifndef", "if", "elif"):
+            self.tested.update(n for n in re.findall(r"[A-Za-z_]\w*", rest) if n != "defined")
         if directive == "ifdef":
             stack.append(rest)
         elif directive == "ifndef":
@@ -488,6 +491,10 @@ class Api:
     def names(self):
         """Every identifier the headers define."""
         out = {o.name for o in self.options}
+        for h in self.headers.values():
+            out |= h.tested
+        # CMake cache variables, e.g. NUR_CONFIG_HEADER
+        out |= set(re.findall(r"^\s*(?:set|option)\((\w+)", read(os.path.join(ROOT, "CMakeLists.txt")), re.M))
         for i in self.items:
             if i.name:
                 out.add(i.name)

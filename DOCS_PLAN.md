@@ -138,35 +138,39 @@ doc comment is temporarily removed.
 Each article starts with `# Title`. It links to other articles as `NN-name.md` (the generator rewrites these links to
 anchors) and to samples with repository links. Code blocks are C and come from, or match, `examples/`.
 
-- [ ] **P3.1** `01-overview.md`: what the API is and is not (plain C99, no OS, no heap, optional libc); its features
+- [x] **P3.1** `01-overview.md`: what the API is and is not (plain C99, no OS, no heap, optional libc); its features
   and what is out of scope; the architecture (transport → protocol packets → `NurApi*` → `hApi->resp`); a file map of
   `source/`; the conventions (return codes, results in `resp`, `NUR_ERROR_*` names).
-- [ ] **P3.2** `02-porting.md`: what to implement. This covers `TransportReadDataFunction` (which also acts as the clock:
+- [x] **P3.2** `02-porting.md`: what to implement. This covers `TransportReadDataFunction` (which also acts as the clock:
   about 1 ms of waiting when no data arrives, then `NUR_ERROR_TR_TIMEOUT`), `TransportWriteDataFunction`, `UserData`,
   and the TX and RX buffers. Base it on `transport.h`, `transport_posix.c`, `transport_win32.c` and
   `mcu_template/nur_port.c`.
-- [ ] **P3.3** `03-configuration.md`: `NurApiConfig.h` options, `NUR_INCLUDE_CONFIG`, and the rule that the library and
+- [x] **P3.3** `03-configuration.md`: `NurApiConfig.h` options, `NUR_INCLUDE_CONFIG`, and the rule that the library and
   the application must be compiled with the same definition. Include a table of each option's effect on code size, with
   numbers from the CI `arm-none-eabi-size` step.
-- [ ] **P3.4** `04-memory.md`: sizing the RX and TX buffers, `NurApiFetchTagAt` compared with `NurApiFetchTags`, the
+  (The article gives the CI-measured Cortex-M0 totals already in README.md, about 10 KB with all features and about
+  8 KB without the generic read and write functions, and points to the CI job for exact sizes. There is no local
+  arm toolchain for a per-option table. The `NurApiConfig.h` comments were rewritten: several described the
+  opposite of the default, e.g. "Comment out to leave out error messages" on a commented-out option.)
+- [x] **P3.4** `04-memory.md`: sizing the RX and TX buffers, `NurApiFetchTagAt` compared with `NurApiFetchTags`, the
   effect of Q and session on the tag count, packed structs and compilers (GCC, Clang, Arm Compiler 6, IAR), and
   `CONFIG_MEMBER_ACCESS`.
-- [ ] **P3.5** `05-connecting.md`: connecting, ping, application or bootloader mode, versions, reader info, device caps
+- [x] **P3.5** `05-connecting.md`: connecting, ping, application or bootloader mode, versions, reader info, device caps
   (sample 01).
-- [ ] **P3.6** `06-module-setup.md`: get and set module setup, setup flags, the difference between volatile settings
+- [x] **P3.6** `06-module-setup.md`: get and set module setup, setup flags, the difference between volatile settings
   and `NurApiStoreCurrentSetup`, TX level, antennas and AutoTune (sample 08).
-- [ ] **P3.7** `07-inventory.md`: clearing, running an inventory and fetching tags, the `NUR_IDBUFFER_ENTRY` layout, XPC
+- [x] **P3.7** `07-inventory.md`: clearing, running an inventory and fetching tags, the `NUR_IDBUFFER_ENTRY` layout, XPC
   parsing, and "no tags" not being an error (sample 02).
-- [ ] **P3.8** `08-select-filters.md`: `NurApiInventoryEx` with Gen2 Select (sample 03), and inventory with a read
+- [x] **P3.8** `08-select-filters.md`: `NurApiInventoryEx` with Gen2 Select (sample 03), and inventory with a read
   (sample 04).
-- [ ] **P3.9** `09-tag-access.md`: read, write, write EPC, and singulation by EPC or by mask (sample 05).
-- [ ] **P3.10** `10-lock-kill-permalock.md`: the irreversible operations, with warnings (sample 06).
-- [ ] **P3.11** `11-events.md`: `UnsolEventHandler`, `NurApiWaitEvent`, notifications that arrive during a command,
+- [x] **P3.9** `09-tag-access.md`: read, write, write EPC, and singulation by EPC or by mask (sample 05).
+- [x] **P3.10** `10-lock-kill-permalock.md`: the irreversible operations, with warnings (sample 06).
+- [x] **P3.11** `11-events.md`: `UnsolEventHandler`, `NurApiWaitEvent`, notifications that arrive during a command,
   and why streaming is not recommended (sample 07).
-- [ ] **P3.12** `12-firmware-update.md`: bootloader mode, `NurApiProgramApp` and its progress callback (sample 09).
-- [ ] **P3.13** `13-errors.md`: return codes, the transport errors, and `HAVE_ERROR_MESSAGES` with
+- [x] **P3.12** `12-firmware-update.md`: bootloader mode, `NurApiProgramApp` and its progress callback (sample 09).
+- [x] **P3.13** `13-errors.md`: return codes, the transport errors, and `HAVE_ERROR_MESSAGES` with
   `NurApiGetErrorMessage`.
-- [ ] **P3.14** `14-protocol.md`: the packet format and CRC-16, with a link to
+- [x] **P3.14** `14-protocol.md`: the packet format and CRC-16, with a link to
   [nur_sdk Embedded MCU](https://github.com/NordicID/nur_sdk/tree/master/embedded), and when to use `NurApiXchPacket`.
 
 **Done when:** `--check` passes, including the checks on article links and API names.

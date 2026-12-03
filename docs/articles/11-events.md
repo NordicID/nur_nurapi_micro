@@ -1,0 +1,95 @@
+# Notifications
+
+Besides answering commands, the module sends notifications on its own: after it boots, on
+frequency hops, after an automatic antenna re-tune, with diagnostics reports and more. The API
+passes each one to the `UnsolEventHandler` callback of the handle. The sample
+[07_events](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/07_events/events.c)
+enables and prints them.
+
+## Receiving notifications
+
+```c
+static volatile int moduleRebooted;
+
+static void on_event(struct NUR_API_HANDLE *hApi)
+{
+    switch (hApi->resp->cmd) {
+    case NUR_NOTIFY_BOOT:
+        moduleRebooted = 1;   /* settings that were not stored are gone */
+        break;
+    case NUR_NOTIFY_HOPEVENT:
+        /* hApi->resp->hopeventdata.freqKhz */
+        break;
+    }
+}
+
+hApi->UnsolEventHandler = on_event;
+```
+
+Notifications are delivered in two ways:
+
+- **During any command.** A notification that arrives while a function waits for its response
+  is passed to the handler, and the function goes on waiting.
+- **When idle.** `NurApiWaitEvent()` waits for one packet and passes it to the handler. It
+  returns `NUR_SUCCESS` when a packet arrived and `NUR_ERROR_TR_TIMEOUT` when none did. Call it
+  from the main loop:
+
+```c
+for (;;) {
+    if (moduleRebooted) {
+        moduleRebooted = 0;
+        configure_module(hApi);   /* re-apply runtime settings */
+    }
+    /* ... periodic work, e.g. an inventory ... */
+    NurApiWaitEvent(hApi, 10);    /* about 10 ms; also paces the loop */
+}
+```
+
+`NurApiWaitEvent()` is best effort: a notification still arriving when the wait ends is dropped.
+Do not rely on seeing every one.
+
+## In the handler
+
+The handler runs inside the API call that received the packet, which may still be in progress.
+**Do not call NurApi functions from it**: they would overwrite the TX buffer and `hApi->resp`
+of the call in progress. Record what happened and act on it from the main loop, as above. The
+notification data in `hApi->resp` is valid only during the handler; `hApi->respLen` gives its
+length.
+
+## Notification codes
+
+| Code | When | Data |
+| --- | --- | --- |
+| `NUR_NOTIFY_BOOT` | The module has started | none |
+| `NUR_NOTIFY_HOPEVENT` | Frequency hop, if enabled with `NUR_OPFLAGS_EN_HOPEVENTS` | `hApi->resp->hopeventdata` |
+| `NUR_NOTIFY_AUTOTUNE` | Automatic re-tune, if enabled with `NUR_OPFLAGS_EN_TUNEEVENTS` | `hApi->resp->tuneeventdata` |
+| `NUR_NOTIFY_DIAG` | Diagnostics report, configured with `NurApiDiagSetConfig()` | `hApi->resp->diagreport` |
+| `NUR_NOTIFY_DEBUGMSG` | Debug text from the module | `hApi->respLen` characters in `rawdata` |
+| `NUR_NOTIFY_IOCHANGE` | A GPIO or sensor changed, if configured | `rawdata` |
+| `NUR_NOTIFY_TRIGGERREAD` | A GPIO-triggered single tag read | `rawdata` |
+| `NUR_NOTIFY_INVENTORY` | Inventory stream results | `rawdata` |
+
+Enable hop and tune notifications through the `opFlags` field of the module setup (see
+[Module Setup](06-module-setup.md)):
+
+```c
+NurApiGetModuleSetup(hApi, NUR_SETUP_OPFLAGS);
+setup.flags = NUR_SETUP_OPFLAGS;
+setup.opFlags = hApi->resp->loadsetup.opFlags | NUR_OPFLAGS_EN_HOPEVENTS;
+NurApiSetModuleSetup(hApi, &setup);
+```
+
+## Streaming
+
+The module can also stream inventory results continuously as `NUR_NOTIFY_INVENTORY`
+notifications. This is not recommended with NurMicroApi: the stream needs a fast host and large
+buffers, and the API has no stream functions. Run inventories periodically instead, as the
+[MCU template](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/mcu_template/main.c)
+does. `NurApiStopContinuous()` stops any continuous operation the module is running.
+
+## Other handlers
+
+- `UnexpectedCmdHandler` is called for a response to a command other than the one being waited
+  for, for example a late response after a timeout.
+- `IgnoredByteHandler` is called for each byte between packets that is not the start byte
+  (0xA5), which helps to diagnose a wrong baud rate or noise on the line.
