@@ -49,5 +49,6 @@ and is called by `release.yml`. `deploy-pages.yml` publishes the docs after a re
 - The API counts timeouts in transport read calls, about 1 ms each; it is not re-entrant (the
   packet parser has one global state).
 - The TX buffer is not bounds-checked when commands are built.
-- `source/` files use CRLF line endings in the working tree; `*.sh` and `CHANGELOG.md` use LF.
+- Keep each file's line endings: Windows checkouts with `core.autocrlf` have CRLF in the working
+  tree; `.gitattributes` forces LF for `*.sh` and `CHANGELOG.md`, which bash and awk parse.
 - Use `NUR_ERROR_*` names, never numeric codes. MSVC is not supported (Windows builds use MinGW-w64).
