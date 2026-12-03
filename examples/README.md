@@ -2,7 +2,8 @@
 
 Small, self-contained console programs that each show one use of the API, plus a bare-metal
 template for porting the API to a microcontroller. Every sample starts with a comment that
-explains what it shows, which API calls it uses and what it costs in memory.
+explains what it shows, which API calls it uses and what it costs in memory. The
+[documentation](https://nordicid.github.io/nur_nurapi_micro/) explains the concepts behind each sample and lists every API call.
 
 | Sample | Shows | Main API calls |
 |---|---|---|
@@ -63,7 +64,10 @@ power-off (it never stores it).
 
 ## Porting to a microcontroller
 
-[mcu_template/](mcu_template/) is a board-independent starting point with no OS, heap or printf:
+[mcu_template/](mcu_template/) is a board-independent starting point with no OS, heap or printf.
+The documentation's [Porting](https://nordicid.github.io/nur_nurapi_micro/viewer.html#porting) and
+[Memory and Buffers](https://nordicid.github.io/nur_nurapi_micro/viewer.html#memory-and-buffers) chapters explain the choices it makes.
+
 
 1. Implement `hal_uart_write`, `hal_uart_read` and `hal_millis` in
    [nur_port.c](mcu_template/nur_port.c) for your board.

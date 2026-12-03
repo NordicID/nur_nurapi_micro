@@ -24,6 +24,8 @@
  * source/ and this directory, and replace on_tag() with what your application does.
  *
  * The NUR module's UART default is 115200 8N1 (the baud rate can be changed in the module).
+ *
+ * Documentation: https://nordicid.github.io/nur_nurapi_micro/ (chapters Porting, and Memory and Buffers)
  */
 
 #include "nur_port.h"

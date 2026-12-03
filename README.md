@@ -3,6 +3,16 @@ A lightweight C API for Nordic ID NUR UHF RFID modules, meant for devices with l
 such as microcontrollers. It is plain C99 with no dependencies: no OS, no heap allocation and,
 by default, no C library calls. The application provides the serial link and the buffers.
 
+# Documentation
+The developer documentation is at **https://nordicid.github.io/nur_nurapi_micro/**: a guide (porting, configuration, memory,
+inventory, tag access, notifications, firmware update, errors) and a reference of every function,
+structure and constant, generated from the headers. It is a single Markdown file,
+[nurmicroapi.api.md](https://nordicid.github.io/nur_nurapi_micro/nurmicroapi.api.md), that AI coding assistants can read directly;
+[llms.txt](https://nordicid.github.io/nur_nurapi_micro/llms.txt) is a short summary for them.
+
+To build it locally, run `python scripts/build_docs.py` (Python 3.8 or newer, no packages needed)
+and open the result through a web server: `python -m http.server -d docs/output`.
+
 # Quick start
 Build the library and the console samples (Linux: GCC or Clang; Windows: MinGW-w64):
 
@@ -23,6 +33,7 @@ and link the `nurmicroapi` target (samples are then not built).
   microcontroller, with UART stubs to fill in.
 
 # Porting notes
+A summary; the [Porting](https://nordicid.github.io/nur_nurapi_micro/viewer.html#porting) chapter of the documentation has the details.
 
 ## What to implement
 The API is driven through `struct NUR_API_HANDLE` (see [source/NurMicroApi.h](source/NurMicroApi.h)).
@@ -82,7 +93,11 @@ This project follows [Semantic Versioning](https://semver.org). The current vers
 
 The release workflow verifies the tag against the header and changelog, runs CI, and publishes a
 GitHub release with the notes from `CHANGELOG.md`, source archives and the sample programs for
-Windows and Linux.
+Windows and Linux. It then deploys the documentation to GitHub Pages. If that step fails, re-run
+it, or run Actions > Deploy docs > Run workflow from the release tag.
+
+New or changed public functions need a doc comment in the header: CI runs
+`python scripts/build_docs.py --check`, which fails on a missing or inconsistent one.
 
 ### License
 All source files in this repository are provided under the terms specified in the [LICENSE](LICENSE) file.

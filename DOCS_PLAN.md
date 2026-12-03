@@ -264,14 +264,14 @@ and broken article links and anchors. The CI run itself happens on the PR.
 and the landing page, viewer, `nurmicroapi.api.md` and `llms.txt` load from `nordicid.github.io/nur_nurapi_micro/`.
 
 ## Phase 7 - Link everything and verify
-- [ ] **P7.1** `README.md`: add a "Documentation" section near the top that links to the Pages site and `llms.txt`.
+- [x] **P7.1** `README.md`: add a "Documentation" section near the top that links to the Pages site and `llms.txt`.
   In the "Releasing" steps, say that the docs are deployed by the release workflow, and that the deploy can be run
   again with Actions → Deploy docs → Run workflow.
-- [ ] **P7.2** Add a "Documentation" note to `examples/README.md` and `mcu_template` that links to the matching
+- [x] **P7.2** Add a "Documentation" note to `examples/README.md` and `mcu_template` that links to the matching
   articles.
-- [ ] **P7.3** Add a `CHANGELOG.md` `[Unreleased]` entry: "Added: developer documentation site (GitHub Pages),
+- [x] **P7.3** Add a `CHANGELOG.md` `[Unreleased]` entry: "Added: developer documentation site (GitHub Pages),
   generated API reference and `llms.txt`; doc comments for every public function."
-- [ ] **P7.4** Add a short "Documentation" section to `AGENTS.md` (or create the file if it is still missing). It should
+- [x] **P7.4** Add a short "Documentation" section to `AGENTS.md` (or create the file if it is still missing). It should
   say that new or changed `NUR_API` functions need a doc comment, and that `build_docs.py --check` must pass.
 - [ ] **P7.5 (manual)** After the next release tag: confirm that `release.yml` → `pages` deploys, and that the
   version on the site matches the tag.
