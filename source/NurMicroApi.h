@@ -99,7 +99,7 @@ extern "C" {
  *  @{
  */
 
-/** Maximum length of EPC data in bytes. Increased to 64 so that placed inventory read data will fit into EPC buffer too. */
+/** Maximum length of EPC data in bytes. */
 #define NUR_MAX_EPC_LENGTH		(62)
 
 /** Maximum length of EPC data in bytes. Increased to 64 so that placed inventory read data will fit into EPC buffer too. */

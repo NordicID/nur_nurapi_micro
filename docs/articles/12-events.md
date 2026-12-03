@@ -15,7 +15,7 @@ static void on_event(struct NUR_API_HANDLE *hApi)
 {
     switch (hApi->resp->cmd) {
     case NUR_NOTIFY_BOOT:
-        moduleRebooted = 1;   /* settings that were not stored are gone */
+        moduleRebooted = 1;   /* unsaved settings are gone */
         break;
     case NUR_NOTIFY_HOPEVENT:
         /* hApi->resp->hopeventdata.freqKhz */
@@ -30,9 +30,8 @@ Notifications are delivered in two ways:
 
 - **During any command.** A notification that arrives while a function waits for its response
   is passed to the handler, and the function goes on waiting.
-- **When idle.** `NurApiWaitEvent()` waits for one packet and passes it to the handler. It
-  returns `NUR_SUCCESS` when a packet arrived and `NUR_ERROR_TR_TIMEOUT` when none did. Call it
-  from the main loop:
+- **When idle.** `NurApiWaitEvent()` waits for one packet; a notification is passed to the
+  handler. Call it from the main loop:
 
 ```c
 for (;;) {
@@ -45,8 +44,8 @@ for (;;) {
 }
 ```
 
-`NurApiWaitEvent()` is best effort: a notification still arriving when the wait ends is dropped.
-Do not rely on seeing every one.
+Delivery is best effort: a notification that is still arriving when a wait ends, or that arrives
+right behind a response, can be lost (see [Porting](02-porting.md#threading-timing-and-recovery)).
 
 ## In the handler
 
@@ -70,7 +69,7 @@ length.
 | `NUR_NOTIFY_INVENTORY` | Inventory stream results | `rawdata` |
 
 Enable hop and tune notifications through the `opFlags` field of the module setup (see
-[Module Setup](06-module-setup.md)):
+[Module Setup](07-module-setup.md)):
 
 ```c
 NurApiGetModuleSetup(hApi, NUR_SETUP_OPFLAGS);
@@ -90,6 +89,6 @@ does. `NurApiStopContinuous()` stops any continuous operation the module is runn
 ## Other handlers
 
 - `UnexpectedCmdHandler` is called for a response to a command other than the one being waited
-  for, for example a late response after a timeout.
+  for, for example a late response after a timeout (see [Error Handling](06-errors.md#after-a-timeout)).
 - `IgnoredByteHandler` is called for each byte between packets that is not the start byte
   (0xA5), which helps to diagnose a wrong baud rate or noise on the line.

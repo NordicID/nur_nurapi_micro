@@ -52,12 +52,9 @@ rd.rb.address32 = 0;                        /* word address */
 rd.rb.wordcount = 6;
 
 rc = NurApiReadTag(hApi, &rd, NULL, 6 * 2, &words);
-/* rdBuffer NULL: the data stays in hApi->resp->rawdata (words * 2 bytes) until the next call. */
+/* NULL buffer: the data stays in hApi->resp->rawdata (words * 2 bytes) until the next call;
+   the byte count still caps words, so do not pass 0 */
 ```
-
-Pass a buffer as `rdBuffer` to get a copy instead. `rdBufferLen` also caps the count reported in
-`rdWords`, so with a NULL buffer pass the expected byte count, not 0. The RX buffer must hold
-the data plus 10 bytes.
 
 ## Writing
 
@@ -74,9 +71,8 @@ memcpy(wr.wb.data, data, 4);
 rc = NurApiWriteTag(hApi, &wr);
 ```
 
-The whole command must fit in the TX buffer: about 30 bytes plus the mask and the data.
 `NurApiWriteTagByEPC()` and `NurApiWriteSingulatedTag32()` do the same with the parameters as
-arguments, but build the parameter structure (about 350 bytes) on the stack.
+arguments, at a cost in stack (see [Memory and Buffers](04-memory.md#parameter-structures-and-stack)).
 
 ## Writing a new EPC
 
@@ -93,15 +89,11 @@ the numbering system bits) are cleared. The new EPC must be whole words, at most
 
 ## Errors from tags
 
-Besides the transport and module errors, tag operations report what the tag answered:
-
 | Code | Meaning |
 | --- | --- |
-| `NUR_ERROR_NO_TAG` | No tag answered: out of range, or the singulation mask matched nothing |
+| `NUR_ERROR_NO_TAG` | No tag answered: it is out of range, or the singulation mask matched nothing |
 | `NUR_ERROR_G2_TAG_MEM_OVERRUN` | The address range does not exist, e.g. no user memory on this chip |
 | `NUR_ERROR_G2_TAG_MEM_LOCKED` | The memory is locked: give the access password, or it cannot be written |
 | `NUR_ERROR_G2_TAG_INSUF_POWER` | The tag did not get enough power to write: move it closer |
 | `NUR_ERROR_G2_READ`, `NUR_ERROR_G2_WRITE` | The operation failed in the air; retry |
 | `NUR_ERROR_G2_ACCESS` | The tag access failed |
-
-Reads and writes wait up to `DEF_LONG_TIMEOUT`.

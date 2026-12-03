@@ -5,10 +5,9 @@ inventory read returns tag memory (for example the TID) together with each EPC.
 
 ## Select filters
 
-`NurApiInventoryEx()` sends Gen2 Select commands before the inventory. Each filter compares a
-piece of tag memory with a mask and sets a flag in the tags; the inventory then asks only tags
-with that flag to answer. Filtering in the air is faster and needs less memory than
-inventorying everything and discarding tags on the host. From the sample
+`NurApiInventoryEx()` sends Gen2 Select commands before the inventory, so only matching tags
+answer. This is faster and needs less memory than inventorying everything and discarding tags on
+the host. From the sample
 [03_select](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/03_select/select.c),
 inventorying only tags whose EPC starts with a prefix:
 
@@ -36,7 +35,7 @@ rc = NurApiInventoryEx(hApi, &params);       /* then fetch as after NurApiInvent
 ```
 
 - **Mask**: `maskbitlen` bits of `maskdata`, compared from bit `address` of `bank`. Addresses are
-  in bits. In the EPC bank the CRC is bits 0-15, the PC word 16-31 and the EPC starts at bit 32.
+  in bits: in the EPC bank the CRC is bits 0-15, the PC word 16-31 and the EPC starts at bit 32.
   `maskbitlen` is 8 bits wide, so a mask is at most 255 bits.
 - **Target**: the flag the filter changes, `NUR_SESSION_SL` (the "selected" flag) or a session
   flag `NUR_SESSION_S0` to `NUR_SESSION_S3`.
@@ -47,7 +46,7 @@ rc = NurApiInventoryEx(hApi, &params);       /* then fetch as after NurApiInvent
   `NUR_SELSTATE_SL` or `NUR_SELSTATE_NOTSL` by the SL flag, `NUR_SELSTATE_ALL` ignoring it, and
   `NUR_INVTARGET_A` or `NUR_INVTARGET_B` by the session flag.
 - Up to `NUR_MAX_FILTERS` (8) filters, applied in order. Only the used bytes of each mask are
-  sent, so short masks keep the command small.
+  sent.
 
 The results are as for `NurApiInventory()`, including `NUR_ERROR_NO_TAG` when nothing matched.
 
@@ -55,8 +54,7 @@ The results are as for `NurApiInventory()`, including `NUR_ERROR_NO_TAG` when no
 
 Inventory read makes the module also read a block of memory from every tag it inventories, so
 you get, for example, EPC and TID per tag without a separate read per tag. It is module state:
-set it, run inventories, and turn it off (or restore the previous configuration) when done. From
-the sample
+set it, run inventories, and restore the previous configuration when done. From the sample
 [04_inventory_read](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/04_inventory_read/inventory_read.c):
 
 ```c
@@ -67,7 +65,7 @@ saved = hApi->resp->irconfig;        /* to restore it afterwards */
 
 memset(&ir, 0, sizeof(ir));
 ir.active = 1;
-ir.type = NUR_IR_EPCDATA;            /* EPC + data; NUR_IR_DATAONLY returns the data in place of the EPC */
+ir.type = NUR_IR_EPCDATA;            /* NUR_IR_DATAONLY: the data replaces the EPC */
 ir.bank = NUR_BANK_TID;
 ir.wAddress = 0;                     /* word address */
 ir.wLength = 4;                      /* words */

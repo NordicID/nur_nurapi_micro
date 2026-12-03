@@ -471,6 +471,17 @@ def strip_code_blocks(md):
     return re.sub(r"^```.*?^```", "", md, flags=re.S | re.M)
 
 
+def slug(text):
+    """GitHub-style heading anchor (also implemented in docs/viewer.html)."""
+    text = text.strip().lower().replace("`", "")
+    text = re.sub(r"[^\w\- ]", "", text)
+    return text.replace(" ", "-")
+
+
+def heading_slugs(md):
+    return {slug(h) for h in re.findall(r"^#{1,6} (.+)$", strip_code_blocks(md), re.M)}
+
+
 # --- API -----------------------------------------------------------------------------------
 
 class Api:
@@ -541,13 +552,16 @@ def check(api):
                             % (item.header, item.kind, item.name or "(anonymous)", name))
 
     files = {a.file for a in api.articles}
+    anchors = {a.file: heading_slugs(a.markdown) for a in api.articles}
     for a in api.articles:
         where = "docs/articles/%s" % a.file
         if not a.title:
             problems.append(where + ": must start with a '# Title' line")
-        for target, _anchor in ARTICLE_LINK.findall(a.markdown):
+        for target, anchor in ARTICLE_LINK.findall(a.markdown):
             if not ARTICLE_FILE.match(target) or target not in files:
                 problems.append(where + ": link to %s is not an article (use NN-name.md)" % target)
+            elif anchor and anchor not in anchors[target]:
+                problems.append(where + ": %s has no heading for #%s" % (target, anchor))
         for name in sorted(set(API_NAME.findall(strip_code_blocks(a.markdown))) - names):
             problems.append(where + ": `%s` is not defined in the headers" % name)
     return problems

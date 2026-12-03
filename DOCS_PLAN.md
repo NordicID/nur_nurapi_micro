@@ -175,6 +175,10 @@ anchors) and to samples with repository links. Code blocks are C and come from, 
 
 **Done when:** `--check` passes, including the checks on article links and API names.
 
+After the simplify pass, the errors article moved up to `06-errors.md`, because it is needed during bring-up; articles
+06-12 above are now 07-13. `02-porting.md` gained a "Threading, timing and recovery" section and took over
+"Debugging the link" from the protocol article. `--check` also verifies `#anchor` targets of links between articles.
+
 ## Phase 4 - Build the outputs
 - [ ] **P4.1** API Reference rendering, in this order:
   - **API summary table:** function and first sentence, grouped by section.

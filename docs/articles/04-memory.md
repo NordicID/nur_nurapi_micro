@@ -1,14 +1,14 @@
 # Memory and Buffers
 
 NurMicroApi allocates no memory. Its RAM use is the handle, the two buffers the application
-provides, and the parameter structures the application passes in. Sizing the buffers for the
-commands you actually use is the main way to keep the footprint small.
+provides, the parameter structures the application passes in, and stack. Sizing the buffers for
+the commands you actually use is the main way to keep the footprint small.
 
 ## RX buffer
 
 The RX buffer holds one complete response: a 6-byte header, the command and status bytes, the
 payload and a 2-byte CRC, so 10 bytes plus the payload. `hApi->resp` points into it. If a
-response does not fit, the API drops it and returns `NUR_ERROR_BUFFER_TOO_SMALL`.
+response does not fit, the call returns `NUR_ERROR_BUFFER_TOO_SMALL`.
 
 | Response | Approximate size |
 | --- | --- |
@@ -21,13 +21,10 @@ response does not fit, the API drops it and returns `NUR_ERROR_BUFFER_TOO_SMALL`
 | All tags from `NurApiFetchTags()` | grows with the tag count, up to `NUR_MAX_RCV_SZ` (8 KB) |
 
 The [MCU template](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/mcu_template/nur_port.c)
-uses 512 bytes. To keep the RX buffer small:
-
-- Fetch tags one at a time with `NurApiFetchTagAt()` instead of all at once with
-  `NurApiFetchTags()`.
-- Keep the number of tags per inventory down with [Select filters](08-select-filters.md), a low
-  Q (e.g. 2 or 3) and session 2 or 3, in which tags answer only once (see [Inventory](07-inventory.md)).
-- Read tag memory in small blocks.
+uses 512 bytes. To keep the RX buffer small, fetch tags one at a time with `NurApiFetchTagAt()`,
+read tag memory in small blocks, and keep the number of tags per inventory down with
+[Select filters](09-select-filters.md) and the session setting (see
+[Inventory](08-inventory.md#q-session-and-rounds)).
 
 ## TX buffer
 
@@ -41,14 +38,14 @@ for the largest command your application sends.
 | `NurApiInventoryEx()` | 18 bytes + 9 per filter + the mask bytes |
 | `NurApiSetModuleSetup()` with `NUR_SETUP_ALL` | about 100 bytes |
 | `NurApiReadTag()`, `NurApiKillTag()` | about 30 bytes + the singulation mask |
-| `NurApiWriteTag()` | about 30 bytes + the mask + the data (up to 254 bytes of data) |
+| `NurApiWriteTag()` | about 30 bytes + the mask + the data (up to 127 words) |
 | `NurApiPermalock()` (setting) | about 30 bytes + the mask + 2 per mask word |
 | A firmware page in `NurApiProgramApp()` | about 270 bytes |
 
 The API also uses the TX buffer to stage received bytes, which it reads in chunks of up to
 `TxBufferLen`. A larger TX buffer means fewer read calls, but any size works.
 
-## Parameter structures
+## Parameter structures and stack
 
 Some parameter structures are large because they have room for the protocol maximums. Keep them
 `static` (or global) rather than on a small stack:
@@ -56,15 +53,19 @@ Some parameter structures are large because they have room for the protocol maxi
 | Structure | Size |
 | --- | --- |
 | `struct NUR_CMD_INVENTORYEX_PARAMS` | about 580 bytes (8 filters) |
-| `struct NUR_CMD_WRITE_PARAMS` | about 350 bytes |
 | `struct NUR_CMD_PERMALOCK_PARAM` | about 600 bytes |
-| `struct NUR_CMD_READ_PARAMS` | about 90 bytes |
+| `struct NUR_CMD_WRITE_PARAMS` | about 350 bytes |
 | `struct NUR_CMD_LOADSETUP_PARAMS` | about 95 bytes |
+| `struct NUR_CMD_READ_PARAMS` | about 90 bytes |
 
-`NurApiWriteSingulatedTag32()` and the helpers built on it (`NurApiWriteTagByEPC()`,
-`NurApiWriteEPC()`, `NurApiWriteEPCByEPC()`) build a `struct NUR_CMD_WRITE_PARAMS` on the stack,
-so they need about 400 bytes of stack. Fill a static `struct NUR_CMD_WRITE_PARAMS` and call
-`NurApiWriteTag()` to avoid that.
+The API's own stack use is small, with two exceptions:
+
+- `NurApiWriteSingulatedTag32()` and the helpers built on it (`NurApiWriteTagByEPC()`,
+  `NurApiWriteEPC()`, `NurApiWriteEPCByEPC()`) build a `struct NUR_CMD_WRITE_PARAMS` on the
+  stack: about 400 bytes. They also limit the data to 244 bytes. Fill a static structure and call
+  `NurApiWriteTag()` to avoid both.
+- `NurApiGetReaderInfo()`, `NurApiGetModuleSetup()` and `NurApiSetModuleSetup()` parse into a
+  local structure of about 95 to 130 bytes.
 
 ## Packed structures and compilers
 

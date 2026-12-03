@@ -14,7 +14,7 @@ static struct NUR_API_HANDLE api;
 
 static int on_tag(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
 {
-    /* tag->epcData holds tag->epcLen bytes of EPC; tag->rssi is in dBm. */
+    /* tag->epcData: tag->epcLen bytes of EPC; tag->rssi: dBm */
     return NUR_SUCCESS;
 }
 
@@ -31,7 +31,7 @@ void read_tags(void)
     while (NurApiPing(hApi) != NUR_SUCCESS) { }        /* wait for the module to start */
 
     NurApiClearTags(hApi);
-    if (NurApiInventory(hApi, NULL) == NUR_SUCCESS) {  /* NUR_ERROR_NO_TAG: nothing in the field */
+    if (NurApiInventory(hApi, NULL) == NUR_SUCCESS) {  /* NUR_ERROR_NO_TAG: empty field */
         count = hApi->resp->inventory.numTagsMem;
         for (n = 0; n < count; n++)
             NurApiFetchTagAt(hApi, 1, n, on_tag);
@@ -47,13 +47,12 @@ void read_tags(void)
 - Inventory, inventory with Gen2 Select filters, and inventory with a memory read (e.g. TID).
 - Tag memory read and write, EPC write, by EPC or by any memory mask.
 - Lock, kill and block permalock.
-- Unsolicited notifications: boot, frequency hop, auto-tune, diagnostics and others.
+- Notifications from the module: boot, frequency hop, auto-tune, diagnostics and others.
 - Antenna tuning, custom hop tables, GPIO, diagnostics and Impinj Gen2X configuration.
 - Firmware update of the module.
 
-Not included: inventory streaming (the module reports tags continuously, which needs more
-buffering than the API is designed for), network discovery and the higher-level helpers of the
-full NurApi for desktop operating systems.
+Not included: inventory streaming (it needs more buffering than the API is designed for), network
+discovery, and the higher-level helpers of the full NurApi for desktop operating systems.
 
 ## How it works
 
@@ -66,10 +65,9 @@ return code         <---- response parsed in RxBuffer <--read--- response packet
 hApi->resp->inventory      (hApi->resp points into it)
 ```
 
-Each function sends one command and waits for its response. The application's read function is
-called repeatedly while waiting; it is also the API's only clock (see
-[Porting](02-porting.md)). Packets the module sends on its own, notifications, are passed to a
-callback (see [Notifications](11-events.md)).
+Each function sends one command and waits for its response, calling the application's read
+function until the response is complete. Packets the module sends on its own, notifications, are
+passed to a callback (see [Notifications](12-events.md)).
 
 | File | Contents |
 | --- | --- |
@@ -80,25 +78,21 @@ callback (see [Notifications](11-events.md)).
 
 ## Conventions
 
-- **Return codes.** Every function returns `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code. Codes
-  below 0x1000 come from the module; codes from 0x1000 up come from the API or the transport.
-  See [Error Handling](13-errors.md).
+- **Return codes.** Every function returns `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code. See
+  [Error Handling](06-errors.md).
 - **Results are in `hApi->resp`.** `resp` points to the last response in the RX buffer; each
-  function documents which member of the union holds its result (for example
-  `hApi->resp->inventory`). The next call overwrites it, so copy what you need first.
-- **One handle, one thread.** Calls block until the response arrives. The packet parser has a
-  single global state, so use one handle at a time, from one thread or task.
-- **Volatile settings.** Setup changes last until the module restarts, unless stored with
-  `NurApiStoreCurrentSetup()`.
+  function documents which member of the union holds its result, for example
+  `hApi->resp->inventory`. The next call overwrites it, so copy what you need first.
+- **One call at a time.** Calls block until the response arrives, and the API is not re-entrant
+  (see [Porting](02-porting.md#threading-timing-and-recovery)).
+- **Volatile settings.** Setup changes last until the module restarts, unless stored (see
+  [Module Setup](07-module-setup.md#volatile-or-stored)).
 - **Constants by name.** Use the `NUR_*` names from the headers, not numbers.
 - **Irreversible operations** are marked in their documentation: permanent locks, kill, block
   permalock and firmware programming.
 
-## Where to start
-
-- [examples/](https://github.com/NordicID/nur_nurapi_micro/tree/master/examples): console samples
-  for Windows and Linux, one use case each, and a bare-metal MCU template.
-- [Porting](02-porting.md): what to implement for a new platform.
-- [Memory and Buffers](04-memory.md): sizing the buffers for a small MCU.
+The samples in
+[examples/](https://github.com/NordicID/nur_nurapi_micro/tree/master/examples) show one use case
+each on Windows and Linux; `mcu_template` is a bare-metal starting point.
 
 Next: [Porting](02-porting.md).

@@ -4,9 +4,7 @@ The module has two firmwares: the application (mode `'A'`, all RFID functions) a
 (mode `'B'`, firmware programming). An application update switches the module to the bootloader,
 programs the new image page by page, and switches back. The sample
 [09_fw_update](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/09_fw_update/fw_update.c)
-does the whole sequence.
-
-Use only firmware images made for your module.
+does the whole sequence. Use only firmware images made for your module.
 
 ## Steps
 
@@ -43,16 +41,10 @@ open. The sample retries `NurApiGetMode()` for up to 15 seconds.
 
 ## Programming
 
-`NurApiProgramApp()` writes the image in pages of `NUR_FLASH_PAGE_SIZE` (256) bytes and then
-validates it with a CRC-32.
-
-- The progress callback is called with `curPage` -1 before the first page, before each page with
-  the pages done so far, and at the end with `curPage == totalPages`, or with `error` set.
-- Page writes and the validation are each retried up to 5 times, so a failing step can take
-  about 5 × `DEF_TIMEOUT`.
-- Each page write is a command of about 270 bytes: the TX buffer must hold it.
-- `image` only needs to be readable: on an MCU, pass a pointer to the image in flash or feed it
-  from external storage into a RAM copy.
+`NurApiProgramApp()` writes the image in `NUR_FLASH_PAGE_SIZE` (256-byte) pages, retrying each
+page, and then validates it with a CRC-32; its documentation lists the costs. The image only
+needs to be readable: on an MCU, pass a pointer to it in flash. The TX buffer must hold one page
+write, about 270 bytes.
 
 If programming is interrupted, for example by a power loss, the module stays in the bootloader,
 which survives. Start the update again to finish it.

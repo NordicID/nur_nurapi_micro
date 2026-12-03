@@ -2,17 +2,16 @@
 
 The Gen2 access-control commands protect tag memory, or disable a tag for good. **Several of
 them cannot be undone**: a permanent lock, a block permalock and a kill change the tag forever.
-Test on spare tags, singulate every command (see [Reading and Writing Tags](09-tag-access.md)),
+Test on spare tags, singulate every command (see [Reading and Writing Tags](10-tag-access.md)),
 and ask the user to confirm in your application, as the sample
 [06_lock_kill](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/06_lock_kill/lock_kill.c)
 does with `--confirm`.
 
 ## Passwords
 
-The password bank holds the kill password (words 0-1) and the access password (words 2-3). A tag
-whose access password is 0 enters the secured state as soon as it is singulated, so "secured"
-protects nothing until a non-zero access password has been written. Write the passwords with
-`NurApiWriteTag()` to bank `NUR_BANK_PASSWD` before locking.
+A tag whose access password is 0 enters the secured state as soon as it is singulated, so
+"secured" protects nothing until a non-zero access password has been written. Write the
+passwords (see [Tag memory](10-tag-access.md#tag-memory)) with `NurApiWriteTag()` before locking.
 
 ## Lock
 
@@ -53,17 +52,14 @@ read it.
 
 ## Kill
 
-`NurApiKillTag()` disables a tag permanently: it never answers again. It needs the tag's non-zero
-kill password.
-
 ```c
 static struct NUR_CMD_KILL_PARAMS kp;
 
 memset(&kp, 0, sizeof(kp));
 singulate_by_epc(&kp.flags, &kp.sb, epc, epcLen);
 kp.flags |= RW_SEC;
-kp.passwd = killPassword;
-rc = NurApiKillTag(hApi, &kp);
+kp.passwd = killPassword;                    /* must be non-zero */
+rc = NurApiKillTag(hApi, &kp);               /* the tag never answers again */
 ```
 
 ## Block permalock

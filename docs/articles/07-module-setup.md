@@ -5,7 +5,7 @@ frequency, inventory Q, session and rounds, RSSI filters, auto-tune and more. Th
 [08_module_setup](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/08_module_setup/module_setup.c)
 reads and changes it.
 
-## Reading and changing settings
+## Reading and changing the setup
 
 `struct NUR_CMD_LOADSETUP_PARAMS` has one field per setting, and each field has a `NUR_SETUP_*`
 flag. The flags select which fields are transferred, so read and write only what you need:
@@ -31,46 +31,48 @@ A value the module does not support is rejected with `NUR_ERROR_INVALID_PARAMETE
 
 ## Volatile or stored
 
-Changes last until the module restarts or loses power. To keep them, store them in the module's
-non-volatile memory:
+Setup changes, like the GPIO, Gen2X and baud rate settings, last until the module restarts or
+loses power. Then it sends `NUR_NOTIFY_BOOT` and uses its stored settings again. Two ways to deal
+with that:
 
-```c
-rc = NurApiStoreCurrentSetup(hApi, NUR_STORE_RF);   /* or NUR_STORE_ALL */
-```
+- **Store the settings** in the module's non-volatile memory once, after configuring:
 
-This writes flash in the module: store once after configuring, not on every start-up. An
-alternative, used by the MCU template, is to apply the settings at every start and after
-`NUR_NOTIFY_BOOT` (see [Notifications](11-events.md)), and never store them.
+  ```c
+  rc = NurApiStoreCurrentSetup(hApi, NUR_STORE_RF);   /* or NUR_STORE_ALL */
+  ```
+
+  This writes flash in the module: do not do it on every start-up.
+- **Apply them at every start**, and again after `NUR_NOTIFY_BOOT` (see
+  [Notifications](12-events.md)). The MCU template does this.
 
 ## Common settings
 
 | Field (flag) | Meaning |
 | --- | --- |
-| `txLevel` (`NUR_SETUP_TXLEVEL`) | TX power: 0 is the maximum, each step lowers it by `txAttnStep` dB (see [device capabilities](05-connecting.md#device-capabilities)) |
+| `txLevel` (`NUR_SETUP_TXLEVEL`) | TX power: 0 is the maximum, each step lowers it by `txAttnStep` dB (see [Connecting](05-connecting.md#device-capabilities)) |
 | `antennaMaskEx` (`NUR_SETUP_ANTMASKEX`) | Enabled antennas, bit 0 = antenna 1, up to 32 antennas |
 | `regionId` (`NUR_SETUP_REGION`) | Regulatory region, a `NUR_REGIONID_*` value. Use the region where the device operates |
-| `inventoryQ`, `inventorySession`, `inventoryRounds` | Defaults for inventories with no parameters (see [Inventory](07-inventory.md)) |
-| `inventoryTarget` (`NUR_SETUP_INVTARGET`) | Which inventoried flag value is queried, `NUR_INVTARGET_A` normally |
+| `inventoryQ`, `inventorySession`, `inventoryRounds` | Used by inventories without parameters (see [Inventory](08-inventory.md#q-session-and-rounds)) |
+| `inventoryTarget` (`NUR_SETUP_INVTARGET`) | Which inventoried flag value is queried, normally `NUR_INVTARGET_A` |
 | `linkFreq`, `rxDecoding`, `rfProfile` | Tag link speed and encoding; the defaults suit most uses |
 | `readRssiFilter`, `writeRssiFilter`, `inventoryRssiFilter` | Ignore tags weaker or stronger than given RSSI limits (0 = off) |
 | `opFlags` (`NUR_SETUP_OPFLAGS`) | Feature bits, for example `NUR_OPFLAGS_EN_HOPEVENTS` to receive hop notifications |
-| `autotune` (`NUR_SETUP_AUTOTUNE`) | Automatic re-tuning of the antenna when its reflected power gets worse |
+| `autotune` (`NUR_SETUP_AUTOTUNE`) | Automatic antenna re-tuning, see below |
 
 ## Antenna tuning
 
 `NurApiTuneAntenna()` tunes one antenna for the lowest reflected power and applies the result;
 it takes up to about 25 seconds. With `bSaveResults` the result is also stored in the module.
-It returns the reflected power per band in dBm * 1000 (lower is better):
 
 ```c
-int dBm[NR_TUNEBANDS];
+int dBm[NR_TUNEBANDS];   /* reflected power per band in dBm * 1000; lower is better */
 
 rc = NurApiTuneAntenna(hApi, 0, 1, 0, dBm);   /* antenna 1 (ID 0), wide tune, do not save */
 ```
 
-Turning on auto-tune (`NUR_SETUP_AUTOTUNE` with `AUTOTUNE_MODE_ENABLE`) makes the module
-re-tune by itself when the reflected power gets worse than a threshold, which helps when the
-antenna's surroundings change.
+`AUTOTUNE_MODE_ENABLE` in `autotune.mode` turns on automatic re-tuning, which helps when the
+antenna's surroundings change. To re-tune only when the reflected power is worse than
+`autotune.threshold_dBm`, also set `AUTOTUNE_MODE_THRESHOLD_ENABLE`.
 
 ## Other radio settings
 
