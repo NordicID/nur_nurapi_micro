@@ -1114,9 +1114,12 @@ def build(api, out_dir):
                  for n in sorted(set(API_NAME.findall(strip_code_blocks(llms))) - api.names())]
     if problems:
         return problems
-    index = string.Template(read(INDEX_SRC)).substitute(
-        version=html.escape(api.version), api_md=API_MD, repo=REPO_URL, pages=PAGES_URL,
-        h_api=content_hash(api_md), h_llms=content_hash(llms), timestamp=timestamp)
+    try:
+        index = string.Template(read(INDEX_SRC)).substitute(
+            version=html.escape(api.version), api_md=API_MD, repo=REPO_URL, pages=PAGES_URL,
+            h_api=content_hash(api_md), h_llms=content_hash(llms), timestamp=timestamp)
+    except (KeyError, ValueError) as e:
+        return ["docs/index.html: bad placeholder %s" % e]
     os.makedirs(out_dir, exist_ok=True)
     print("Building docs into %s" % os.path.relpath(out_dir, ROOT))
     write(os.path.join(out_dir, API_MD), api_md)

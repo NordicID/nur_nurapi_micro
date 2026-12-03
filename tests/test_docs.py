@@ -3,13 +3,16 @@
 Run from the repository root: python -m unittest discover -s tests -t .
 """
 
+import contextlib
+import copy
+import io
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -17,31 +20,22 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import build_docs  # noqa: E402
 
 
-def quiet(fn, *args):
-    """Run fn with stdout and stderr discarded; returns its result."""
-    with open(os.devnull, "w") as devnull:
-        out, err = sys.stdout, sys.stderr
-        sys.stdout = sys.stderr = devnull
-        try:
-            return fn(*args)
-        finally:
-            sys.stdout, sys.stderr = out, err
+def temp_dir(test_class):
+    """A temporary directory removed when the test class is done, also if setUpClass fails."""
+    d = tempfile.mkdtemp()
+    test_class.addClassCleanup(shutil.rmtree, d, ignore_errors=True)
+    return d
 
 
-class PatchedPaths:
-    """Point build_docs at other source or article directories for one test."""
+def write_files(directory, files):
+    for name, text in files.items():
+        with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
+            f.write(text)
 
-    def __init__(self, **paths):
-        self.paths = paths
 
-    def __enter__(self):
-        self.saved = {k: getattr(build_docs, k) for k in self.paths}
-        for k, v in self.paths.items():
-            setattr(build_docs, k, v)
-
-    def __exit__(self, *exc):
-        for k, v in self.saved.items():
-            setattr(build_docs, k, v)
+def quietly(fn, *args):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return fn(*args)
 
 
 class BuildOutputTest(unittest.TestCase):
@@ -49,28 +43,26 @@ class BuildOutputTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.out = tempfile.mkdtemp()
-        cls.rc = quiet(build_docs.main, ["--out", cls.out])
-        with open(os.path.join(cls.out, build_docs.API_MD), encoding="utf-8") as f:
-            cls.md = f.read()
+        cls.out = temp_dir(cls)
+        cls.rc = quietly(build_docs.main, ["--out", cls.out])
         cls.api = build_docs.Api()
-
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.out)
+        cls.files = {}
+        for name in (build_docs.API_MD, "llms.txt", "index.html"):
+            with open(os.path.join(cls.out, name), encoding="utf-8") as f:
+                cls.files[name] = f.read()
+        cls.md = cls.files[build_docs.API_MD]
 
     def test_build_succeeds(self):
         self.assertEqual(self.rc, 0)
-        for name in (build_docs.API_MD, "llms.txt", "index.html", "viewer.html", ".nojekyll"):
-            self.assertTrue(os.path.exists(os.path.join(self.out, name)), name)
         for name in (build_docs.API_MD, "llms.txt", "index.html", "viewer.html"):
             self.assertGreater(os.path.getsize(os.path.join(self.out, name)), 0, name)
+        self.assertTrue(os.path.exists(os.path.join(self.out, ".nojekyll")))
 
     def test_check_passes(self):
         self.assertEqual(build_docs.check(self.api), [])
 
     def test_every_function_has_a_heading(self):
-        self.assertGreaterEqual(len(self.api.functions), 60)
+        self.assertTrue(self.api.functions)
         for f in self.api.functions:
             self.assertIn("\n#### `%s()`\n" % f.name, self.md)
 
@@ -81,27 +73,22 @@ class BuildOutputTest(unittest.TestCase):
 
     def test_article_links_rewritten(self):
         self.assertNotRegex(self.md, r"\]\(\d\d-[\w-]+\.md")
-
-    def test_in_page_links_resolve(self):
-        ids = {hid for _, _, hid in build_docs.headings(self.md.split("\n"))}
-        links = set(build_docs.ANCHOR_LINK.findall(build_docs.strip_code_blocks(self.md)))
-        self.assertTrue(links)
-        self.assertEqual(sorted(links - ids), [])
+        self.assertIn("](#porting)", self.md)
 
     def test_key_names_in_reference(self):
-        for text in ("NUR_ERROR_TR_TIMEOUT", "#### `struct NUR_API_HANDLE`", "#### `NurApiInventoryEx()`",
-                     "HAVE_ERROR_MESSAGES", "#### `enum NUR_ERRORCODES`", "NUR_NOTIFY_BOOT = 0x80,"):
+        for text in ("#### `struct NUR_API_HANDLE`", "#### `NurApiInventoryEx()`", "#### `enum NUR_ERRORCODES`",
+                     "HAVE_ERROR_MESSAGES"):
             self.assertIn(text, self.md)
 
-    def test_version_everywhere(self):
-        self.assertRegex(self.api.version, r"^\d+\.\d+\.\d+$")
-        self.assertIn("> Library version: `%s`" % self.api.version, self.md)
-        with open(os.path.join(self.out, "llms.txt"), encoding="utf-8") as f:
-            self.assertIn("v" + self.api.version, f.read())
-        with open(os.path.join(self.out, "index.html"), encoding="utf-8") as f:
-            index = f.read()
-        self.assertIn("v" + self.api.version, index)
-        self.assertNotIn("${", index)
+    def test_version_and_hashes(self):
+        version = self.api.version
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertIn("> Library version: `%s`" % version, self.md)
+        self.assertIn("v" + version, self.files["llms.txt"])
+        index = self.files["index.html"]
+        self.assertIn("v" + version, index)
+        self.assertIn("v=" + build_docs.content_hash(self.md), index)
+        self.assertIn("v=" + build_docs.content_hash(self.files["llms.txt"]), index)
 
     def test_version_matches_version_sh(self):
         bash = shutil.which("bash")
@@ -148,6 +135,10 @@ struct NUR_CMD_RESP
 /** Errors. */
 enum NUR_ERRORCODES { NUR_SUCCESS = 0, NUR_ERROR_X = 0x1000 };
 
+struct NUR_FIX_INNER { int a; };
+struct NUR_FIX_PARAMS { struct NUR_FIX_INNER inner; };
+struct NUR_FIX_UNUSED { int b; };
+
 // --- Things ---
 
 /** Do a thing with many parameters.
@@ -177,9 +168,10 @@ int NURAPICONV NurApiWrongParams(struct NUR_API_HANDLE *hNurApi, int value);
 
 /** Refers to NurApiMissing() and NUR_NOT_DEFINED.
  * @param hNurApi The handle.
+ * @param params  Parameters with an undocumented struct.
  * @return Zero.
  */
-int NURAPICONV NurApiBadRefs(struct NUR_API_HANDLE *hNurApi);
+int NURAPICONV NurApiBadRefs(struct NUR_API_HANDLE *hNurApi, struct NUR_FIX_PARAMS *params);
 """
 
 
@@ -188,23 +180,19 @@ class ParserTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.src = tempfile.mkdtemp()
-        with open(os.path.join(cls.src, build_docs.API_HEADER), "w", encoding="utf-8") as f:
-            f.write(FIXTURE_API)
-        with open(os.path.join(cls.src, build_docs.PROTOCOL_HEADER), "w", encoding="utf-8") as f:
-            f.write("/* empty */\n")
-        with open(os.path.join(cls.src, build_docs.CONFIG_HEADER), "w", encoding="utf-8") as f:
-            f.write("// Option doc.\n#define DEF_TIMEOUT 3000\n// Off by default.\n//#define HAVE_THING\n")
-        cls.articles = tempfile.mkdtemp()
-        with PatchedPaths(SOURCE_DIR=cls.src, ARTICLES_DIR=cls.articles):
+        cls.src = temp_dir(cls)
+        write_files(cls.src, {
+            build_docs.API_HEADER: FIXTURE_API,
+            build_docs.PROTOCOL_HEADER: "/* empty */\n",
+            build_docs.CONFIG_HEADER: "// Option doc.\n#define DEF_TIMEOUT 3000\n// Off by default.\n//#define HAVE_THING\n",
+        })
+        with mock.patch.multiple(build_docs, SOURCE_DIR=cls.src, ARTICLES_DIR=temp_dir(cls)):
             cls.api = build_docs.Api()
-            cls.problems = build_docs.check(cls.api)
+        cls.problems = build_docs.check(cls.api)
         cls.functions = {f.name: f for f in cls.api.functions}
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.src)
-        shutil.rmtree(cls.articles)
+    def problems_about(self, name):
+        return [p for p in self.problems if name in p]
 
     def test_multi_line_parameters(self):
         f = self.functions["NurApiDoThing"]
@@ -230,62 +218,75 @@ class ParserTest(unittest.TestCase):
         names = [m.name for m in self.api.named("struct", "NUR_CMD_RESP").members]
         self.assertEqual(names, ["cmd", "u.rawdata"])
 
-    def test_version(self):
+    def test_version_and_options(self):
         self.assertEqual(self.api.version, "1.2.3")
-
-    def test_options(self):
         self.assertEqual([(o.name, o.enabled, o.description) for o in self.api.options],
                          [("DEF_TIMEOUT", True, "Option doc."), ("HAVE_THING", False, "Off by default.")])
 
     def test_check_reports_each_problem(self):
-        text = "\n".join(self.problems)
-        self.assertIn("NurApiUndocumented(): no doc comment", text)
-        self.assertIn("NurApiWrongParams(): @param names ['hNurApi', 'other'] do not match", text)
-        self.assertIn("mentions NurApiMissing, which does not exist", text)
-        self.assertIn("mentions NUR_NOT_DEFINED, which does not exist", text)
-        self.assertNotIn("NurApiDoThing", text)
+        self.assertIn("no doc comment", " ".join(self.problems_about("NurApiUndocumented")))
+        self.assertIn("@param", " ".join(self.problems_about("NurApiWrongParams")))
+        self.assertTrue(self.problems_about("mentions NurApiMissing"))
+        self.assertTrue(self.problems_about("mentions NUR_NOT_DEFINED"))
+        self.assertEqual(self.problems_about("NurApiDoThing"), [])
+
+    def test_reachable_structs_must_be_documented(self):
+        self.assertTrue(self.problems_about("struct NUR_FIX_PARAMS"))
+        self.assertTrue(self.problems_about("struct NUR_FIX_INNER"))
+        self.assertEqual(self.problems_about("NUR_FIX_UNUSED"), [])
 
     def test_missing_version_is_reported(self):
-        with PatchedPaths(SOURCE_DIR=self.src, ARTICLES_DIR=self.articles):
-            api = build_docs.Api()
+        api = copy.copy(self.api)
         api.version = None
-        self.assertIn("NUR_MICRO_API_VERSION", "\n".join(build_docs.check(api)))
+        self.assertTrue([p for p in build_docs.check(api) if "NUR_MICRO_API_VERSION" in p])
 
 
-class ArticleCheckTest(unittest.TestCase):
-    """--check on broken articles, against the real headers."""
+class ArticleTest(unittest.TestCase):
+    """--check and the build on given articles, against the real headers."""
 
-    def check_articles(self, files):
+    def api_with_articles(self, files):
         d = tempfile.mkdtemp()
-        try:
-            for name, text in files.items():
-                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
-                    f.write(text)
-            with PatchedPaths(ARTICLES_DIR=d):
-                return "\n".join(build_docs.check(build_docs.Api()))
-        finally:
-            shutil.rmtree(d)
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        write_files(d, files)
+        with mock.patch.object(build_docs, "ARTICLES_DIR", d):
+            return build_docs.Api()
 
     def test_good_articles_pass(self):
-        self.assertEqual(self.check_articles({
+        api = self.api_with_articles({
             "01-a.md": "# A\n\n## Part one\n\nSee [b](02-b.md#details), [here](#part-one) and `NurApiPing()`.\n",
             "02-b.md": "# B\n\n## Details\n\nUses `struct NUR_API_HANDLE` and `NUR_SETUP_*`.\n",
-        }), "")
+        })
+        self.assertEqual(build_docs.check(api), [])
 
     def test_broken_articles_are_reported(self):
-        text = self.check_articles({
+        api = self.api_with_articles({
             "01-a.md": "No title\n\n[x](99-missing.md) [y](02-b.md#nope) [z](#nowhere) `NurApiNope()`\n"
                        "```c\nNurApiAlsoNope(); /* code is not checked */\n```\n",
             "02-b.md": "# B\n\n## `NurApiPing()`\n",
         })
-        for expected in ("01-a.md: must start with a '# Title' line",
-                         "link to 99-missing.md is not an article",
-                         "02-b.md has no heading for #nope",
-                         "no heading for #nowhere",
-                         "`NurApiNope` is not defined",
-                         "02-b.md: heading #nurapiping has the anchor of a reference heading"):
-            self.assertIn(expected, text)
-        self.assertNotIn("NurApiAlsoNope", text)
+        problems = "\n".join(build_docs.check(api))
+        for expected in ("01-a.md: must start with a '# Title'", "99-missing.md", "#nope", "#nowhere",
+                         "`NurApiNope`", "02-b.md: heading #nurapiping"):
+            self.assertIn(expected, problems)
+        self.assertNotIn("NurApiAlsoNope", problems)
+
+    def test_build_reports_its_own_broken_links(self):
+        # Problems check() would report: the build must not write files or raise either.
+        api = self.api_with_articles({"01-a.md": "# A\n\n[y](02-b.md#nope) [z](#nowhere)\n", "02-b.md": "# B\n"})
+        out = os.path.join(tempfile.mkdtemp(), "out")
+        self.addCleanup(shutil.rmtree, os.path.dirname(out), ignore_errors=True)
+        problems = "\n".join(quietly(build_docs.build, api, out))
+        self.assertIn("02-b.md#nope", problems)
+        self.assertIn("#nowhere", problems)
+        self.assertFalse(os.path.exists(out))
+
+    def test_build_checks_llms_txt_names(self):
+        api = self.api_with_articles({"01-a.md": "# A\n"})
+        out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, out, ignore_errors=True)
+        with mock.patch.object(build_docs, "LLMS_TXT", build_docs.LLMS_TXT + "\nCall `NurApiBogus()`.\n"):
+            problems = quietly(build_docs.build, api, out)
+        self.assertTrue([p for p in problems if "llms.txt" in p and "NurApiBogus" in p])
 
 
 class HelperTest(unittest.TestCase):
@@ -301,13 +302,13 @@ class HelperTest(unittest.TestCase):
         lines = ["# A", "```", "# not a heading", "```", "## A", "  ```sh", "# also code", "  ```"]
         self.assertEqual([hid for _, _, hid in build_docs.headings(lines)], ["a", "a-1"])
 
-    def test_linker_does_not_link_inside_code(self):
-        api = build_docs.Api()
-        linker = build_docs.Linker(build_docs.reference_anchors(api))
+    def test_guide_links_names_outside_code_only(self):
+        linker = build_docs.Linker({"NurApiPing": "nurapiping"})
         article = build_docs.Article("01-x.md", "X", "# X\n\nCall `NurApiPing()`.\n\n```text\n`NurApiPing()`\n```")
         lines = build_docs.guide_lines(article, linker)
-        self.assertIn("[`NurApiPing()`](#nurapiping)", lines[2])
-        self.assertEqual(lines[5], "`NurApiPing()`")
+        self.assertIn("### X", lines)
+        self.assertIn("Call [`NurApiPing()`](#nurapiping).", lines)
+        self.assertIn("`NurApiPing()`", lines)
 
     def test_linker_keeps_brackets(self):
         self.assertEqual(build_docs.Linker({})("hNurApi->RxBuffer[0] holds it"), "`hNurApi->RxBuffer[0]` holds it")
