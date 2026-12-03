@@ -1,0 +1,90 @@
+name: CI
+
+# Runs for pull requests, by hand (Actions > CI > Run workflow, any branch) and for release tags
+# through release.yml (workflow_call). Plain branch pushes do not trigger it.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+# The "ci-" prefix keeps this distinct from the caller's group when run via workflow_call from
+# release.yml. Superseded runs are cancelled, except for release tags.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Root CMake build: library + samples (samples build with -Werror).
+  examples:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux gcc
+            cc: gcc
+            artifact: examples-linux-x86_64
+          - name: Linux clang
+            cc: clang
+          - name: Windows (MinGW-w64)
+            packages: gcc-mingw-w64-x86-64
+            cmake: -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake
+            artifact: examples-win64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version consistency
+        if: matrix.cc == 'gcc'
+        run: bash scripts/version.sh check
+      - name: Install toolchain
+        if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.packages }}
+      - name: Library with default configuration
+        if: matrix.cc
+        # The CMake build uses the samples' configuration; also compile all default features.
+        run: ${{ matrix.cc }} -std=c99 -O2 -Wall -Wextra -Isource -c source/NurMicroApi.c -o /tmp/NurMicroApi.o
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc || 'cc' }} # the MinGW toolchain file sets its own compiler
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake }}
+      - name: Build
+        run: cmake --build build
+      - name: Smoke test
+        if: matrix.cc
+        # No reader in CI: check that the programs run and validate their arguments.
+        run: |
+          for exe in build/examples/example_*; do "$exe" --help > /dev/null; done
+          if build/examples/example_connect --port /dev/nonexistent; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        # Only release.yml uses the binaries.
+        if: matrix.artifact && startsWith(github.ref, 'refs/tags/')
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/examples/example_*
+          if-no-files-found: error
+          retention-days: 1
+
+  mcu-template:
+    name: Cortex-M0 (library + MCU template)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        # newlib provides the C headers (stdint.h); it is only a "Recommends" of the compiler package.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Compile
+        run: |
+          cpu="-std=c99 -Os -mcpu=cortex-m0 -mthumb -Isource"
+          mcu="$cpu -DNUR_INCLUDE_CONFIG=nur_mcu_config.h -Iexamples/mcu_template"
+          mkdir -p obj
+          # Library with its default configuration (all features)
+          arm-none-eabi-gcc $cpu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_default.o
+          # Template and library with the template's reduced configuration
+          arm-none-eabi-gcc $mcu -Wall -Wextra -Werror -c examples/mcu_template/main.c -o obj/main.o
+          arm-none-eabi-gcc $mcu -Wall -Wextra -Werror -c examples/mcu_template/nur_port.c -o obj/nur_port.o
+          arm-none-eabi-gcc $mcu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_mcu.o
+      - name: Size
+        run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
