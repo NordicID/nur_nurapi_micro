@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### Added
 - Developer documentation on GitHub Pages (https://nordicid.github.io/nur_nurapi_micro/): a guide and an API reference
   generated from the headers, as one Markdown file for people and AI coding assistants, plus
@@ -40,5 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Initial versioned release.
 
-[Unreleased]: https://github.com/NordicID/nur_nurapi_micro/compare/v0.9.0...HEAD
-[0.9.0]: https://github.com/NordicID/nur_nurapi_micro/releases/tag/v0.9.0
+[Unreleased]: https://github.com/NordicID/nur_nurapi_micro/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/NordicID/nur_nurapi_micro/releases/tag/v1.0.0
+[0.9.0]: https://github.com/NordicID/nur_nurapi_micro/tree/8956a1214764e77da877fcf8e1dbb1adc1ca44fa
