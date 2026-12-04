@@ -254,3 +254,7 @@ paket-files/
 # CMake build trees
 /build*/
 /out/
+
+# Generated documentation (scripts/build_docs.py) and Python caches
+/docs/output/
+__pycache__/

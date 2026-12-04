@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NurMicroApi Documentation</title>
+<meta name="description" content="Developer documentation for NurMicroApi, a C API for Nordic ID NUR UHF RFID modules on microcontrollers.">
+<link rel="alternate" type="text/markdown" href="${api_md}" title="NurMicroApi reference (Markdown)">
+<style>
+  :root {
+    --navy: #012169; --navy-hover: #324C86; --accent: #012169; --accent-tint: #DCE9F4;
+    --bg: #f4f5f7; --surface: #ffffff; --border: #e2e4e9; --border-strong: #d0d2d8;
+    --text: #1a1a2e; --text-2: #5a5f72; --muted: #8b8fa3; --code-bg: #eef0f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --accent: #8fb0e8; --accent-tint: #1c2a47;
+      --bg: #0f1420; --surface: #171d2b; --border: #273046; --border-strong: #34405a;
+      --text: #e6e9f0; --text-2: #aab1c3; --muted: #7d859a; --code-bg: #1f2737;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px;
+  }
+  code, pre { font-family: "Cascadia Code", Consolas, Menlo, "Liberation Mono", monospace; font-size: 13px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  a { color: var(--accent); }
+  .topbar {
+    background: var(--navy); color: #fff; height: 56px; padding: 0 16px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .topbar .logo { font-weight: 700; font-size: 16px; flex: 1; }
+  .topbar .logo span { font-weight: 400; opacity: .75; margin-left: 6px; font-size: 13px; }
+  .topbar a { color: #fff; text-decoration: none; font-size: 13px; padding: 6px 12px;
+    border: 1px solid rgba(255,255,255,.35); border-radius: 6px; }
+  .topbar a:hover { background: var(--navy-hover); }
+  .container { max-width: 860px; margin: 32px auto; padding: 0 16px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .subtitle { color: var(--text-2); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .card-row {
+    display: flex; background: var(--surface); border: 1px solid var(--border);
+    border-top: 3px solid var(--navy); border-radius: 8px; overflow: hidden;
+  }
+  .card-row:hover { border-color: var(--border-strong); border-top-color: var(--accent); }
+  .card { flex: 1; min-width: 0; padding: 14px 16px; text-decoration: none; color: var(--text); }
+  .card:hover { background: var(--accent-tint); }
+  .card-title { font-weight: 600; }
+  .card-file { font-size: 13px; color: var(--muted); }
+  .dl-btn {
+    width: 48px; display: flex; align-items: center; justify-content: center;
+    border-left: 1px solid var(--border); color: var(--text-2); text-decoration: none; font-size: 18px;
+  }
+  .dl-btn:hover { background: var(--navy); color: #fff; }
+  .panel {
+    margin-top: 24px; padding: 20px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  .panel p { margin: 0 0 10px; color: var(--text-2); }
+  pre {
+    margin: 0; padding: 12px 14px; background: var(--code-bg); border-radius: 6px;
+    overflow-x: auto; line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 8px 10px; vertical-align: top; border-top: 1px solid var(--border); }
+  tr:first-child td { border-top: none; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  td:last-child { color: var(--text-2); }
+  .foot { margin-top: 24px; font-size: 12px; color: var(--muted); }
+  @media (max-width: 600px) {
+    td { display: block; padding: 4px 0; border-top: none; }
+    tr { display: block; padding: 8px 0; border-top: 1px solid var(--border); }
+    tr:first-child { border-top: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">NurMicroApi<span>v${version}</span></div>
+    <a href="${repo}">GitHub</a>
+  </div>
+  <div class="container">
+    <h1>Developer documentation</h1>
+    <p class="subtitle">C API for Nordic ID NUR UHF RFID modules on microcontrollers and other small devices.
+      One self-contained Markdown reference, readable in the viewer or by AI coding assistants.</p>
+    <div class="grid">
+      <div class="card-row">
+        <a class="card" href="viewer.html?doc=${api_md}&amp;v=${h_api}">
+          <div class="card-title">Guide and API reference</div>
+          <div class="card-file">${api_md}</div>
+        </a>
+        <a class="dl-btn" href="${api_md}?v=${h_api}" download title="Download Markdown">&#x2B07;</a>
+      </div>
+      <div class="card-row">
+        <a class="card" href="llms.txt?v=${h_llms}">
+          <div class="card-title">Agent manifest</div>
+          <div class="card-file">llms.txt</div>
+        </a>
+        <a class="dl-btn" href="llms.txt?v=${h_llms}" download title="Download">&#x2B07;</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Integrate</h2>
+      <p>Compile <code>source/NurMicroApi.c</code> with <code>source/</code> on the include path, or with CMake:</p>
+      <pre><code>add_subdirectory(nur_nurapi_micro)
+target_link_libraries(my_app PRIVATE nurmicroapi)</code></pre>
+      <p style="margin-top:10px">Provide two transport functions and two buffers in <code>struct NUR_API_HANDLE</code>;
+        see <a href="viewer.html?doc=${api_md}&amp;v=${h_api}#porting">Porting</a>.
+        <a href="${repo}/releases">Releases</a> include the sources and sample programs for Windows and Linux;
+        <a href="${repo}/tree/master/examples">examples/</a> has one sample per use case and a bare-metal MCU template.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Using these docs with AI assistants</h2>
+      <p><code>${api_md}</code> is a single Markdown file designed for direct ingestion by LLM-based coding assistants.</p>
+      <table>
+        <tr><td>Claude Code</td><td>Ask it to fetch <code>${pages}/${api_md}</code>, or add that URL to your project's <code>CLAUDE.md</code> / <code>AGENTS.md</code>.</td></tr>
+        <tr><td>GitHub Copilot</td><td>Type <code>#fetch ${pages}/${api_md}</code> in chat, or add the URL to <code>.github/copilot-instructions.md</code>.</td></tr>
+        <tr><td>Cursor / Windsurf</td><td>Download <code>${api_md}</code> into your project and reference it with <code>@file</code> / <code>@docs</code>.</td></tr>
+        <tr><td>Chat assistants</td><td>Upload the file or paste the URL.</td></tr>
+      </table>
+      <p style="margin:10px 0 0"><a href="llms.txt">llms.txt</a> is a short manifest for agent discovery.</p>
+    </div>
+    <p class="foot">Generated ${timestamp}</p>
+  </div>
+</body>
+</html>

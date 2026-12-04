@@ -1,0 +1,57 @@
+name: Deploy docs
+
+# Publishes the developer documentation (scripts/build_docs.py) to GitHub Pages.
+# Called by release.yml after a release is published, or run by hand: Actions > Deploy docs >
+# Run workflow, from master or a release tag.
+#
+# Not triggered by `release: published`: release.yml creates the release with GITHUB_TOKEN, and
+# events caused by GITHUB_TOKEN do not start other workflows.
+#
+# Repository setup (once): Settings > Pages > Source: GitHub Actions; Settings > Environments >
+# github-pages: allow the tags v* as well as master, so that deployments from release tags run.
+# Until then, the release run's "Deploy docs" job fails (the release itself is already published):
+# re-run the failed job, or run this workflow from the tag. Running it from master publishes
+# master's docs, not the release's.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Checks the doc comments and articles first and fails on any problem. The generator's
+      # unit tests run in ci.yml, which release.yml runs before releasing.
+      - name: Build
+        run: python scripts/build_docs.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/output
+          include-hidden-files: true # .nojekyll
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # One deployment at a time; a queued one waits instead of cancelling the running one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
