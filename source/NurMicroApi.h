@@ -17,8 +17,8 @@
 
 /** NurMicroApi version (Semantic Versioning, https://semver.org).
  *  Must match the latest released entry in CHANGELOG.md and the release tag (vMAJOR.MINOR.PATCH). */
-#define NUR_MICRO_API_VERSION_MAJOR	0
-#define NUR_MICRO_API_VERSION_MINOR	9
+#define NUR_MICRO_API_VERSION_MAJOR	1
+#define NUR_MICRO_API_VERSION_MINOR	0
 #define NUR_MICRO_API_VERSION_PATCH	0
 
 #define _NUR_STRINGIFY(x)	#x
