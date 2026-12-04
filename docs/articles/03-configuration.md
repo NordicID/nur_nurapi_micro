@@ -38,8 +38,8 @@ the definition to everything that links it.
 | --- | --- | --- |
 | `DEF_TIMEOUT` | 3000 | Timeout of most commands, in read calls (about ms, see [Porting](02-porting.md#transport-functions)) |
 | `DEF_LONG_TIMEOUT` | 10000 | Timeout of inventory and tag access commands |
-| `HAVE_NUR_MEMSET`, `HAVE_NUR_MEMCPY`, `HAVE_NUR_STRNCPY` | defined | The API's own implementations, so no C library is needed. Undefine all three to use the C library's, which may be faster if it is linked anyway (undefining only `HAVE_NUR_STRNCPY` does not compile) |
-| `IMPLEMENT_CRC16` | defined | The API's CRC-16. Undefine it to provide `NurCRC16()` yourself, e.g. using a hardware CRC unit, and define `CRC16_START` as `0xFFFF` in the same header |
+| `HAVE_NUR_MEMSET`, `HAVE_NUR_MEMCPY`, `HAVE_NUR_STRNCPY` | defined | The API's own implementations, so no C library is needed. Undefine them to use the C library's, which may be faster if it is linked anyway |
+| `IMPLEMENT_CRC16` | defined | The API's CRC-16. Undefine it to provide `NurCRC16()` yourself, e.g. using a hardware CRC unit |
 | `HAVE_CRC16_LOOKUP` | not defined | Table-based CRC-16: faster, but a 512-byte table in RAM |
 | `CONFIG_GENERIC_READ` | defined | `NurApiReadTag()` |
 | `CONFIG_GENERIC_WRITE` | defined | `NurApiWriteTag()` and its helpers, `NurApiSetLockRaw()`, `NurApiKillTag()` and `NurApiPermalock()` |

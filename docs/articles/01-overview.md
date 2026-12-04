@@ -21,7 +21,7 @@ static int on_tag(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
 void read_tags(void)
 {
     struct NUR_API_HANDLE *hApi = &api;
-    int n, count;
+    int rc, n, count;
 
     hApi->TransportReadDataFunction = my_uart_read;    /* see Porting */
     hApi->TransportWriteDataFunction = my_uart_write;
@@ -31,7 +31,10 @@ void read_tags(void)
     while (NurApiPing(hApi) != NUR_SUCCESS) { }        /* wait for the module to start */
 
     NurApiClearTags(hApi);
-    if (NurApiInventory(hApi, NULL) == NUR_SUCCESS) {  /* NUR_ERROR_NO_TAG: empty field */
+    rc = NurApiInventory(hApi, NULL);
+    /* NO_TAG: the field is empty, or only the last of several antennas saw nothing */
+    if ((rc == NUR_SUCCESS || rc == NUR_ERROR_NO_TAG) &&
+        hApi->respLen >= sizeof(hApi->resp->inventory)) {
         count = hApi->resp->inventory.numTagsMem;
         for (n = 0; n < count; n++)
             NurApiFetchTagAt(hApi, 1, n, on_tag);

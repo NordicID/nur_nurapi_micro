@@ -15,7 +15,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN 
 #include "NurApiConfig.h"
 #include "NurMicroApi.h"
 
-#if !defined(HAVE_NUR_MEMCPY) || !defined(HAVE_NUR_MEMSET)
+#if !defined(HAVE_NUR_MEMCPY) || !defined(HAVE_NUR_MEMSET) || !defined(HAVE_NUR_STRNCPY)
 #include <string.h>
 #endif
 
@@ -141,6 +141,7 @@ static struct NUR_ERRORMSG errors[] =
 	{ NUR_ERROR_G2_TAG_INSUF_POWER, "The tag has insufficient power to perform the memory-write operation" },
 	{ NUR_ERROR_G2_TAG_NON_SPECIFIC, "The tag does not support error-specific codes" },
 	{ NUR_ERROR_TR_SUSPENDED, "Transport suspended error" },
+	{ NUR_ERROR_SERVER, "TCP/IP Server error" },
 };
 static int errorsSize = sizeof(errors) / sizeof(errors[0]);
 
@@ -157,9 +158,13 @@ const char * NURAPICONV NurApiGetErrorMessage(int error)
 
 #endif
 
+// Initial value of the packet CRC; also needed with an application-provided NurCRC16().
+#ifndef CRC16_START
+#define CRC16_START				0xFFFF
+#endif
+
 #ifdef IMPLEMENT_CRC16
 
-#define CRC16_START				0xFFFF
 #define MSG_CCITT_CRC_POLY		0x1021
 
 #ifdef HAVE_CRC16_LOOKUP
@@ -618,10 +623,10 @@ int NURAPICONV NurApiGetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_G
 	error = NurApiXchPacket(hNurApi, NUR_CMD_GEN2X_CFG, 0, DEF_TIMEOUT);
 
 	if (error == NUR_SUCCESS) {
-		uint32_t len = hNurApi->respLen;
-		if (len == sizeof(struct NUR_GEN2X_CONFIG)) {
-			nurMemcpy(cfg, &hNurApi->resp->gen2x, len);
+		if (hNurApi->respLen != sizeof(struct NUR_GEN2X_CONFIG)) {
+			RETLOGERROR(NUR_ERROR_INVALID_PACKET);
 		}
+		nurMemcpy(cfg, &hNurApi->resp->gen2x, sizeof(struct NUR_GEN2X_CONFIG));
 	}
 
 	return error;
@@ -741,7 +746,8 @@ int NURAPICONV NurApiGetRegionInfo(struct NUR_API_HANDLE *hNurApi, uint8_t regio
 	int error;
 	uint16_t payloadLen = 0;
 
-	if ((int)regionId != -1) {
+	// 0xFF (-1): no payload, the module returns the current region
+	if (regionId != 0xFF) {
 		TxPayloadDataPtr[0] = regionId;
 		payloadLen = 1;
 	}
@@ -1504,10 +1510,11 @@ int NURAPICONV NurApiWriteTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_WRI
 	int error;
 	uint8_t *payloadBuffer = TxPayloadDataPtr;
 	uint16_t payloadSize = 0;
-	int hdrSize = 0;
+	int hdrSize = (params->flags & RW_EA2) ? 10 : 6;
 	struct NUR_WRITEBLOCK *wb = &params->wb;
 
-	if (params->wb.wordcount < 1 || params->wb.wordcount > 127) {
+	// bytestofollow (header + data) is one byte
+	if (wb->wordcount < 1 || wb->wordcount > (255 - hdrSize) / 2) {
 		return NUR_ERROR_INVALID_PARAMETER;
 	}
 
@@ -1519,9 +1526,7 @@ int NURAPICONV NurApiWriteTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_WRI
 
 	// Write block
 	// Calculate bytes to follow from word count
-	wb->bytestofollow = (wb->wordcount * 2);
-	hdrSize = (params->flags & RW_EA2) ? 10 : 6;
-	wb->bytestofollow += hdrSize;
+	wb->bytestofollow = (uint8_t)(wb->wordcount * 2 + hdrSize);
 
 	PacketByte(payloadBuffer, wb->bytestofollow, &payloadSize);
 	PacketByte(payloadBuffer, wb->bank, &payloadSize);
@@ -1919,27 +1924,28 @@ int NURAPICONV NurApiProgramBuffer(struct NUR_API_HANDLE *hNurApi, pProgramProgr
 		if (pageSize > NUR_FLASH_PAGE_SIZE)
 			pageSize = NUR_FLASH_PAGE_SIZE;
 
-		nurMemcpy(pagewriteParams->data, &buffer[writePos], pageSize);
-
-		if (pageSize < NUR_FLASH_PAGE_SIZE) {
-			// Pad with 0xFF
-			for (i = pageSize; i < NUR_FLASH_PAGE_SIZE; i++) {
-				pagewriteParams->data[i] = 0xFF;
-			}
-		}
-
-		pagewriteParams->pagetowrite = currentPage;
-		pagewriteParams->crc = NurCRC32(0, pagewriteParams->data, NUR_FLASH_PAGE_SIZE);
-
-		// XOR w/ crc
-		for (i=0; i<NUR_FLASH_PAGE_SIZE; i += 4) {
-			uint32_t dwData = BytesToDword(&pagewriteParams->data[i]);
-			dwData = (dwData ^ pagewriteParams->crc);
-			PacketDwordPos(pagewriteParams->data, dwData, i);
-		}
-
 		writeRetries = NUR_PROGRAM_RETRIES;
 		while (writeRetries-- > 0) {
+			// Build the payload for every attempt: NurApiXchPacket() overwrites the TX buffer with received data
+			nurMemcpy(pagewriteParams->data, &buffer[writePos], pageSize);
+
+			if (pageSize < NUR_FLASH_PAGE_SIZE) {
+				// Pad with 0xFF
+				for (i = pageSize; i < NUR_FLASH_PAGE_SIZE; i++) {
+					pagewriteParams->data[i] = 0xFF;
+				}
+			}
+
+			pagewriteParams->pagetowrite = currentPage;
+			pagewriteParams->crc = NurCRC32(0, pagewriteParams->data, NUR_FLASH_PAGE_SIZE);
+
+			// XOR w/ crc
+			for (i=0; i<NUR_FLASH_PAGE_SIZE; i += 4) {
+				uint32_t dwData = BytesToDword(&pagewriteParams->data[i]);
+				dwData = (dwData ^ pagewriteParams->crc);
+				PacketDwordPos(pagewriteParams->data, dwData, i);
+			}
+
 			error = NurApiXchPacket(hNurApi, NUR_CMD_PAGEWRITE, sizeof(*pagewriteParams), DEF_TIMEOUT);
 			// TEST: Simulated write error @ page 100
 			/*if (notificationData.curPage == 100 && writeRetries == NUR_PROGRAM_RETRIES)
@@ -1962,11 +1968,11 @@ int NURAPICONV NurApiProgramBuffer(struct NUR_API_HANDLE *hNurApi, pProgramProgr
 	if (error == NUR_SUCCESS && validateCmd != 0)
 	{
 		appCRC = NurCRC32(0, buffer, bufferLen);
-		appValidateParams->appcrc = appCRC;
-		appValidateParams->appsize = bufferLen;
 
 		writeRetries = NUR_PROGRAM_RETRIES;
 		while (writeRetries-- > 0) {
+			appValidateParams->appcrc = appCRC;
+			appValidateParams->appsize = bufferLen;
 			error = NurApiXchPacket(hNurApi, validateCmd, sizeof(*appValidateParams), DEF_TIMEOUT);
 			if (error == NUR_SUCCESS) {
 				break;

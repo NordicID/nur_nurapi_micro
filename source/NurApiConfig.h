@@ -31,15 +31,13 @@
 // The API's own memset (no C library needed). Undefine to use the C library's memset.
 #define HAVE_NUR_MEMSET
 
-// The API's own strncpy (no C library needed). Undefine to use the C library's strncpy;
-// undefine HAVE_NUR_MEMSET or HAVE_NUR_MEMCPY too, or <string.h> is not included.
+// The API's own strncpy (no C library needed). Undefine to use the C library's strncpy.
 #define HAVE_NUR_STRNCPY
 
 // The API's own memcpy (no C library needed). Undefine to use the C library's memcpy.
 #define HAVE_NUR_MEMCPY
 
-// The API's own CRC-16 of the packets. Undefine to provide NurCRC16() yourself, e.g. with a hardware CRC unit;
-// then also define CRC16_START as 0xFFFF.
+// The API's own CRC-16 of the packets. Undefine to provide NurCRC16() yourself, e.g. with a hardware CRC unit.
 #define IMPLEMENT_CRC16
 
 // NurApiReadTag(), the tag read with free selection parameters. Undefine to leave it out.

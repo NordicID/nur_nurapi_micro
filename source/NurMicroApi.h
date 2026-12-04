@@ -1097,10 +1097,9 @@ NUR_API int NURAPICONV NurApiGetFWINFO(struct NUR_API_HANDLE *hNurApi, char *buf
  *
  * The result is in hNurApi->resp->regioninfo (struct NUR_CMD_REGIONINFO_RESP): base frequency
  * and channel spacing in kHz, channel count, channel time in ms and the NUL-terminated name.
- * For the current region, pass the regionId from NurApiGetModuleSetup() with NUR_SETUP_REGION.
  *
  * @param hNurApi  Handle with transport and buffers set up.
- * @param regionId Region to query, a NUR_REGIONID_* value.
+ * @param regionId Region to query, a NUR_REGIONID_* value, or 0xFF for the current region.
  * @return NUR_SUCCESS or a NUR_ERROR_* code.
  * @sa NurApiGetModuleSetup()
  */
@@ -1397,9 +1396,8 @@ NUR_API int NURAPICONV NurApiReadTag(struct NUR_API_HANDLE *hNurApi, struct NUR_
 /** Write words to a tag's memory.
  *
  * Singulation and password work as in NurApiReadTag(). The write block params->wb gives bank, word
- * address (address32), wordcount (1-124, or 1-122 with RW_EA2) and the data. The API accepts up to
- * 127 but then sends an invalid command, and some modules accept fewer words per write (32 on
- * NUR2). The whole command must fit in the TX buffer (about 30 bytes plus the mask and the data).
+ * address (address32), wordcount (1-124, or 1-122 with RW_EA2) and the data. Some modules accept
+ * fewer words per write (32 on NUR2). The whole command must fit in the TX buffer (about 30 bytes plus the mask and the data).
  * Waits up to DEF_LONG_TIMEOUT.
  *
  * @param hNurApi Handle with transport and buffers set up.
@@ -1706,13 +1704,12 @@ int NURAPICONV NurApiGetGPIOStatus(struct NUR_API_HANDLE *hNurApi, int gpio);
 
 /** Get the Impinj Gen2X configuration.
  *
- * Needs firmware support (NUR_DC_GEN2X in the device caps). If the response does not have the
- * size of struct NUR_GEN2X_CONFIG, cfg is left unchanged and NUR_SUCCESS is still returned:
- * zero cfg first to detect this.
+ * Needs firmware support (NUR_DC_GEN2X in the device caps).
  *
  * @param hNurApi Handle with transport and buffers set up.
- * @param cfg     Receives the configuration.
- * @return NUR_SUCCESS or a NUR_ERROR_* code.
+ * @param cfg     Receives the configuration; unchanged on error.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PACKET if the response does not have the size of
+ *         struct NUR_GEN2X_CONFIG, or another NUR_ERROR_* code.
  * @sa NurApiSetGen2XConfig(), enum NUR_GEN2X_FLAGS
  */
 int NURAPICONV NurApiGetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg);
@@ -1912,8 +1909,7 @@ NUR_API const char * NURAPICONV NurApiGetErrorMessage(int error);
 /** CRC-16 of the packets, provided by the application when IMPLEMENT_CRC16 is not defined.
  *
  * CRC-16/CCITT: polynomial 0x1021, not reflected, no final XOR. The API passes 0xFFFF as the
- * initial crc. Use it to share a CRC routine, e.g. a hardware CRC unit, with the application. Also
- * define CRC16_START as 0xFFFF in your configuration header: the library needs it.
+ * initial crc. Use it to share a CRC routine, e.g. a hardware CRC unit, with the application.
  *
  * @param crc Initial or running CRC value.
  * @param buf Data.
@@ -1944,7 +1940,7 @@ void SET_U32(void *dwDst, void *dwSrc);
 void SET_U64(void *qwDst, void *qwSrc);
 
 #ifdef __cplusplus
-extern }
+}
 #endif
 
 #define GET_WORD(_wSrc)				GET_U16((void*)&(_wSrc))
@@ -1960,7 +1956,7 @@ extern }
 #define GET_WORD(_wSrc)		_wSrc
 #define GET_DWORD(_dwSrc)	_dwSrc
 #define GET_QWORD(_qwSrc)	_qwSrc
-#define SET_WORD(_wDst, _wSrc)		wDst = _wSrc
+#define SET_WORD(_wDst, _wSrc)		_wDst = _wSrc
 #define SET_DWORD(_dwDst, _dwSrc)	_dwDst = _dwSrc
 #define SET_QWORD(_qwDst, _qwSrc)	_qwDst = _qwSrc
 

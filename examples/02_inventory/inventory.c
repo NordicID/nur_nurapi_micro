@@ -60,18 +60,21 @@ int main(int argc, char **argv)
 		goto done;
 
 	/* NULL params: use Q, session and rounds from the module setup (see 08_module_setup).
-	   NUR_ERROR_NO_TAG is not a failure here, just an empty field. */
+	   NUR_ERROR_NO_TAG is not a failure here: the field is empty, or only the last of several
+	   antennas saw nothing. The tag count in the response tells which. */
 	rc = NurApiInventory(hApi, NULL);
-	if (rc == NUR_ERROR_NO_TAG) {
-		printf("No tags found\n");
+	if (rc == NUR_ERROR_NO_TAG)
 		rc = NUR_SUCCESS;
-		goto done;
-	}
 	if (nur_print_error("NurApiInventory", rc) != NUR_SUCCESS)
 		goto done;
 
 	/* hApi->resp is overwritten by the next call, so take the count out first. */
-	tagCount = hApi->resp->inventory.numTagsMem;
+	if (hApi->respLen >= sizeof(hApi->resp->inventory))
+		tagCount = hApi->resp->inventory.numTagsMem;
+	if (tagCount == 0) {
+		printf("No tags found\n");
+		goto done;
+	}
 	nur_print_inventory_summary(&hApi->resp->inventory);
 
 	if (fetchAll) {

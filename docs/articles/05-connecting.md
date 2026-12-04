@@ -47,7 +47,7 @@ Check a feature bit before using a function that needs it; functions that need o
 ## Region and antennas
 
 `NurApiGetRegionInfo()` gives the frequency plan of a region: first channel, spacing, channel
-count and channel time. The current region is the `regionId` field of the module setup (see
+count and channel time; pass 0xFF for the current region, which is set in the module setup (see
 [Module Setup](07-module-setup.md)). `NurApiGetAntennaMap()` gives the antenna names of readers
 that have them, such as "Internal" and "Beam1".
 
