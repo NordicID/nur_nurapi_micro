@@ -45,10 +45,10 @@
 // Tag write, EPC write, lock, kill and permalock functions. Undefine to leave them out.
 #define CONFIG_GENERIC_WRITE
 
-// Define for a faster, table-based CRC-16 (a 512-byte table in RAM, filled at first use).
+// Define for a faster, table-based CRC-16 (a 512-byte table in flash).
 //#define HAVE_CRC16_LOOKUP
 
-// Define for NurApiGetErrorMessage() and its message strings (in flash; the table of them takes about 400 bytes of RAM).
+// Define for NurApiGetErrorMessage() and its messages (in flash).
 //#define HAVE_ERROR_MESSAGES
 
 // Define on CPUs without unaligned 16/32/64-bit access: the GET_* and SET_* accessors then copy byte by byte.

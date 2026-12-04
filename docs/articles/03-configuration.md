@@ -40,10 +40,10 @@ the definition to everything that links it.
 | `DEF_LONG_TIMEOUT` | 10000 | Timeout of inventory and tag access commands |
 | `HAVE_NUR_MEMSET`, `HAVE_NUR_MEMCPY`, `HAVE_NUR_STRNCPY` | defined | The API's own implementations, so no C library is needed. Undefine them to use the C library's, which may be faster if it is linked anyway |
 | `IMPLEMENT_CRC16` | defined | The API's CRC-16. Undefine it to provide `NurCRC16()` yourself, e.g. using a hardware CRC unit |
-| `HAVE_CRC16_LOOKUP` | not defined | Table-based CRC-16: faster, but a 512-byte table in RAM |
+| `HAVE_CRC16_LOOKUP` | not defined | Table-based CRC-16: faster, but a 512-byte table in flash |
 | `CONFIG_GENERIC_READ` | defined | `NurApiReadTag()` |
 | `CONFIG_GENERIC_WRITE` | defined | `NurApiWriteTag()` and its helpers, `NurApiSetLockRaw()`, `NurApiKillTag()` and `NurApiPermalock()` |
-| `HAVE_ERROR_MESSAGES` | not defined | `NurApiGetErrorMessage()` and its message strings (in flash, with a table of about 400 bytes in RAM) |
+| `HAVE_ERROR_MESSAGES` | not defined | `NurApiGetErrorMessage()` and its messages (in flash) |
 | `CONFIG_MEMBER_ACCESS` | not defined | Byte-by-byte access to multi-byte fields, for CPUs without unaligned access (see [Memory and Buffers](04-memory.md#unaligned-access)) |
 
 The examples in this guide use `memcpy()` and `memset()` in application code; the library itself
