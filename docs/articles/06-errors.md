@@ -20,7 +20,7 @@ result you expect.
 | `NUR_ERROR_TR_TIMEOUT` | No response in time: wrong port or baud rate, module off or restarting, or a read function that returns at once | Check the link; retry; see [Porting](02-porting.md#debugging-the-link) |
 | `NUR_ERROR_TR_NOT_CONNECTED`, `NUR_ERROR_TRANSPORT` | Returned by your transport functions: the link failed | Reopen the link |
 | `NUR_ERROR_BUFFER_TOO_SMALL` | A response did not fit in the RX buffer, or in the buffer passed to `NurApiGetFWINFO()` | Enlarge that buffer or fetch less per call; see [Memory and Buffers](04-memory.md) |
-| `NUR_ERROR_NO_TAG` | No tag answered | Normal after an inventory of an empty field |
+| `NUR_ERROR_NO_TAG` | No tag answered; after an inventory with several antennas, possibly only on the last one | Normal in an empty field. Check `numTagsMem`: tags found by other antennas are in the tag buffer |
 | `NUR_ERROR_G2_SELECT` | Tag access found no matching tag | Check the singulation mask; move the tag closer |
 | `NUR_ERROR_INVALID_PARAMETER` | A value is out of range, checked by the API or by the module | Check the function's documentation |
 | `NUR_ERROR_NOT_WORD_BOUNDARY` | Tag data is not whole 16-bit words | Use an even byte count |

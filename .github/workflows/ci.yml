@@ -45,7 +45,27 @@ jobs:
       - name: Library with default configuration
         if: matrix.cc
         # The CMake build uses the samples' configuration; also compile all default features.
-        run: ${{ matrix.cc }} -std=c99 -O2 -Wall -Wextra -Isource -c source/NurMicroApi.c -o /tmp/NurMicroApi.o
+        run: ${{ matrix.cc }} -std=c99 -O2 -Wall -Wextra -Werror -Isource -c source/NurMicroApi.c -o /tmp/NurMicroApi.o
+      - name: Library with other configurations
+        if: matrix.cc
+        # Each line is a configuration header; the header is also compiled as C++, with an accessor macro.
+        run: |
+          mkdir /tmp/config
+          flags="-O2 -Wall -Wextra -Werror -Isource -I/tmp/config -DNUR_INCLUDE_CONFIG=ci_config.h"
+          while read -r line; do
+            echo "== $line"
+            echo "$line" > /tmp/config/ci_config.h
+            ${{ matrix.cc }} -std=c99 $flags -c source/NurMicroApi.c -o /tmp/config/lib.o
+            echo '#include "NurMicroApi.h"
+            void set(uint16_t &dst, uint16_t src) { SET_WORD(dst, src); }' |
+              ${{ matrix.cc }} -x c++ $flags -c - -o /tmp/config/cpp.o
+          done <<'EOF'
+          #undef HAVE_NUR_STRNCPY
+          #undef IMPLEMENT_CRC16
+          #define HAVE_CRC16_LOOKUP
+          #define HAVE_ERROR_MESSAGES
+          #define CONFIG_MEMBER_ACCESS
+          EOF
       - name: Configure
         env:
           CC: ${{ matrix.cc || 'cc' }} # the MinGW toolchain file sets its own compiler
@@ -81,11 +101,11 @@ jobs:
           mcu="$cpu -DNUR_INCLUDE_CONFIG=nur_mcu_config.h -Iexamples/mcu_template"
           mkdir -p obj
           # Library with its default configuration (all features)
-          arm-none-eabi-gcc $cpu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_default.o
+          arm-none-eabi-gcc $cpu -Wall -Wextra -Werror -c source/NurMicroApi.c -o obj/NurMicroApi_default.o
           # Template and library with the template's reduced configuration
           arm-none-eabi-gcc $mcu -Wall -Wextra -Werror -c examples/mcu_template/main.c -o obj/main.o
           arm-none-eabi-gcc $mcu -Wall -Wextra -Werror -c examples/mcu_template/nur_port.c -o obj/nur_port.o
-          arm-none-eabi-gcc $mcu -Wall -Wextra -c source/NurMicroApi.c -o obj/NurMicroApi_mcu.o
+          arm-none-eabi-gcc $mcu -Wall -Wextra -Werror -c source/NurMicroApi.c -o obj/NurMicroApi_mcu.o
       - name: Size
         run: arm-none-eabi-size obj/*.o | tee -a "$GITHUB_STEP_SUMMARY"
 

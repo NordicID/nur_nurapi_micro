@@ -339,17 +339,19 @@ void nur_print_inventory_summary(const struct NUR_CMD_INVENTORY_RESP *inv)
 
 int nur_print_inventory(struct NUR_API_HANDLE *hApi, int inventoryRc)
 {
-	int tagCount, n, rc = NUR_SUCCESS;
+	int tagCount = 0, n, rc = NUR_SUCCESS;
 
-	if (inventoryRc == NUR_ERROR_NO_TAG) {
-		printf("No tags found\n");
-		return NUR_SUCCESS;
-	}
-	if (nur_print_error("Inventory", inventoryRc) != NUR_SUCCESS)
+	/* With several antennas, NUR_ERROR_NO_TAG can mean that only the last one saw nothing. */
+	if (inventoryRc != NUR_ERROR_NO_TAG && nur_print_error("Inventory", inventoryRc) != NUR_SUCCESS)
 		return inventoryRc;
 
 	/* hApi->resp is overwritten by the fetches, so take the count out first. */
-	tagCount = hApi->resp->inventory.numTagsMem;
+	if (hApi->respLen >= sizeof(hApi->resp->inventory))
+		tagCount = hApi->resp->inventory.numTagsMem;
+	if (tagCount == 0) {
+		printf("No tags found\n");
+		return NUR_SUCCESS;
+	}
 	nur_print_inventory_summary(&hApi->resp->inventory);
 	for (n = 0; n < tagCount && rc == NUR_SUCCESS; n++)
 		rc = nur_print_error("NurApiFetchTagAt", NurApiFetchTagAt(hApi, 1, n, print_tag_cb));

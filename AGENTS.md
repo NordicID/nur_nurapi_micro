@@ -45,7 +45,8 @@ and is called by `release.yml`. `deploy-pages.yml` publishes the docs after a re
 
 ## Pitfalls
 
-- Library changes must keep the samples (`-Werror`) and the Cortex-M0 build working. Comment-only
+- Library changes must keep the samples and the Cortex-M0 build working; CI builds the library and
+  the samples with `-Werror`. Comment-only
   header changes must leave the compiled objects byte-identical.
 - The API counts timeouts in transport read calls, about 1 ms each; it is not re-entrant (the
   packet parser has one global state).

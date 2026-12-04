@@ -80,8 +80,11 @@ static void run_inventory(struct NUR_API_HANDLE *hApi)
 	if (NurApiClearTags(hApi) != NUR_SUCCESS)
 		return;
 	rc = NurApiInventory(hApi, 0); /* 0 = module setup's Q/session/rounds */
-	if (rc != NUR_SUCCESS)
-		return; /* includes NUR_ERROR_NO_TAG: nothing in the field */
+	/* NUR_ERROR_NO_TAG: nothing in the field, or only the last of several antennas saw nothing. */
+	if (rc != NUR_SUCCESS && rc != NUR_ERROR_NO_TAG)
+		return;
+	if (hApi->respLen < sizeof(hApi->resp->inventory))
+		return;
 
 	/* Fetching one tag at a time keeps the RX buffer small; see nur_port.c. */
 	tagCount = hApi->resp->inventory.numTagsMem;

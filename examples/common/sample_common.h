@@ -102,8 +102,8 @@ void nur_print_tag(const struct NUR_IDBUFFER_ENTRY *tag);
 void nur_print_inventory_summary(const struct NUR_CMD_INVENTORY_RESP *inv);
 
 /* Pass the result of NurApiInventory/NurApiInventoryEx: prints the summary, then fetches and
-   prints the tags one at a time (as 02_inventory shows step by step). NUR_ERROR_NO_TAG counts as
-   success with no tags. Returns NUR_SUCCESS or the API error code. */
+   prints the tags one at a time (as 02_inventory shows step by step). NUR_ERROR_NO_TAG is not
+   an error: tags that other antennas found are still printed. Returns NUR_SUCCESS or the API error code. */
 int nur_print_inventory(struct NUR_API_HANDLE *hApi, int inventoryRc);
 
 #endif

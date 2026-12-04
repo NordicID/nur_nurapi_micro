@@ -39,7 +39,7 @@ for the largest command your application sends.
 | `NurApiInventoryEx()` | 18 bytes + 9 per filter + the mask bytes |
 | `NurApiSetModuleSetup()` with `NUR_SETUP_ALL` | about 100 bytes |
 | `NurApiReadTag()`, `NurApiKillTag()` | about 30 bytes + the singulation mask |
-| `NurApiWriteTag()` | about 30 bytes + the mask + the data (up to 127 words) |
+| `NurApiWriteTag()` | about 30 bytes + the mask + the data (up to 124 words) |
 | `NurApiPermalock()` (setting) | about 30 bytes + the mask + 2 per mask word |
 | A firmware page in `NurApiProgramApp()` | about 270 bytes |
 
