@@ -737,7 +737,7 @@ int NURAPICONV NurApiGetReaderInfo(struct NUR_API_HANDLE *hNurApi)
 
 	// Read HW version len
 	ri.hwVersionLen = ptr[pos++];
-	if ( ri.hwVersionLen > RINFO_HWVERSION_LEN || pos + ri.hwVersionLen + 8 > maxLen )
+	if ( ri.hwVersionLen > RINFO_HWVERSION_LEN || pos + ri.hwVersionLen + 8u > maxLen )
 		return NUR_ERROR_INVALID_PACKET;
 	// Read HW version string
 	nurMemcpy(ri.hwVersion, &ptr[pos], ri.hwVersionLen);
@@ -1326,6 +1326,7 @@ int NURAPICONV NurApiTraceTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_TRA
 	return error;
 }
 
+#if defined(CONFIG_GENERIC_READ) || defined(CONFIG_GENERIC_WRITE)
 static int WriteCommonSingulationBlock(struct NUR_SINGULATED_CMD_PARAMS *params, uint8_t *payloadBuffer, uint16_t *payloadSize)
 {
 	int hdrSize;
@@ -1367,6 +1368,7 @@ static int WriteCommonSingulationBlock(struct NUR_SINGULATED_CMD_PARAMS *params,
 
 	return NUR_SUCCESS;
 }
+#endif
 
 #ifdef CONFIG_GENERIC_READ
 int NURAPICONV NurApiReadTag(struct NUR_API_HANDLE *hNurApi, struct NUR_CMD_READ_PARAMS *params,
