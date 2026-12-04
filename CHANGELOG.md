@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   size; it now accepts longer responses and returns `NUR_ERROR_INVALID_PACKET` for shorter ones.
 - `NurApiGetRegionInfo()` with the new `NUR_REGIONID_CURRENT` (0xFF, -1) returns the current region
   instead of failing.
+- `NUR_REGIONID_LAST` is the number of regions (it was 0xFF), and the 12 missing `NUR_REGIONID_*`
+  regions from Morocco to Singapore 2 are defined.
 - `NurApiGetErrorMessage()` has a text for `NUR_ERROR_SERVER`.
 - Build errors when only `HAVE_NUR_STRNCPY` is undefined, when `IMPLEMENT_CRC16` is undefined
   without defining `CRC16_START`, with `CONFIG_MEMBER_ACCESS` in C++, and when `SET_WORD` is used

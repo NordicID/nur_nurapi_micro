@@ -379,8 +379,20 @@ enum NUR_REGIONID
 	NUR_REGIONID_SINGAPORE,		/**< Singapore (NUR Fw 3.0-A or later) */
 	NUR_REGIONID_THAILAND,		/**< Thailand (NUR Fw 3.0-A or later) */
 	NUR_REGIONID_PHILIPPINES,	/**< Philippines (NUR Fw 3.0-A or later) */
+	NUR_REGIONID_MOROCCO,		/**< Morocco (NUR Fw 5.0-A or later) */
+	NUR_REGIONID_PERU,			/**< Peru (NUR Fw 5.0-A or later) */
+	NUR_REGIONID_ISRAEL,		/**< Israel (NUR Fw 5.6-A or later) */
+	NUR_REGIONID_HONGKONG,		/**< Hong Kong (NUR Fw 5.7-A or later) */
+	NUR_REGIONID_BAHRAIN,		/**< Bahrain (NUR Fw 7.1-A or later) */
+	NUR_REGIONID_TAIWAN,		/**< Taiwan (NUR Fw 7.1-A or later) */
+	NUR_REGIONID_SOUTHAFRICA,	/**< South Africa (NUR Fw 7.1-A or later) */
+	NUR_REGIONID_INDONESIA,		/**< Indonesia */
+	NUR_REGIONID_EU_UPPER,		/**< Europe, upper band */
+	NUR_REGIONID_ISRAEL_2,		/**< Israel, 1% duty cycle */
+	NUR_REGIONID_CHILE,			/**< Chile */
+	NUR_REGIONID_SINGAPORE_2,	/**< Singapore (NUR3 Fw 17.1-I or later) */
+	NUR_REGIONID_LAST,			/**< Number of regions above, not a region; a module may support fewer or more (numRegions of NurApiGetReaderInfo()) */
 	NUR_REGIONID_CUSTOM = 0xFE,	/**< Custom hop table */
-	NUR_REGIONID_LAST,
 	NUR_REGIONID_CURRENT = 0xFF	/**< The current region; only for NurApiGetRegionInfo() */
 };
 
