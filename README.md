@@ -1,12 +1,12 @@
 # NurMicroApi
 A lightweight C API for Nordic ID NUR UHF RFID modules, meant for devices with limited resources
-such as microcontrollers. It is plain C99 with no dependencies: no OS, no heap allocation and,
+such as microcontrollers. It is C99 (plus anonymous unions) with no dependencies: no OS, no heap allocation and,
 by default, no C library calls. The application provides the serial link and the buffers.
 
 # Documentation
 The developer documentation is at **https://nordicid.github.io/nur_nurapi_micro/**: a guide (porting, configuration, memory,
-inventory, tag access, notifications, firmware update, errors) and a reference of every function,
-structure and constant, generated from the headers. It is a single Markdown file,
+inventory, tag access, notifications, firmware update, errors) and a reference of every function
+and the structures and constants they use, generated from the headers. It is a single Markdown file,
 [nurmicroapi.api.md](https://nordicid.github.io/nur_nurapi_micro/nurmicroapi.api.md), that AI coding assistants can read directly;
 [llms.txt](https://nordicid.github.io/nur_nurapi_micro/llms.txt) is a short summary for them.
 

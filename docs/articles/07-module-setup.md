@@ -26,14 +26,16 @@ setup.antennaMaskEx = 0x1;      /* antenna 1 only */
 rc = NurApiSetModuleSetup(hApi, &setup);
 ```
 
-A value the module does not support is rejected with `NUR_ERROR_INVALID_PARAMETER`; after
-`NurApiSetModuleSetup()` the values the module now uses are in `hApi->resp->loadsetup`.
+When the module does not support a value it returns `NUR_ERROR_INVALID_PARAMETER`, but still
+applies the valid fields of the same call. Some out-of-range values are corrected without an
+error, for example antennas the reader does not have. After `NurApiSetModuleSetup()` the values
+the module now uses are in `hApi->resp->loadsetup`.
 
 ## Volatile or stored
 
 Setup changes, like the GPIO, Gen2X and baud rate settings, last until the module restarts or
-loses power. Then it sends `NUR_NOTIFY_BOOT` and uses its stored settings again. Two ways to deal
-with that:
+loses power (except those of `NurApiDiagSetConfig()`, which the module stores at once). Then it
+sends `NUR_NOTIFY_BOOT` and uses its stored settings again. Two ways to deal with that:
 
 - **Store the settings** in the module's non-volatile memory once, after configuring:
 
@@ -41,9 +43,10 @@ with that:
   rc = NurApiStoreCurrentSetup(hApi, NUR_STORE_ALL);
   ```
 
-  The flags select what is stored: `NUR_STORE_RF` the module setup except `opFlags`,
-  `NUR_STORE_OPFLAGS` the `opFlags`, `NUR_STORE_GPIO` the GPIO settings and `NUR_STORE_BAUDRATE`
-  the baud rate. This writes flash in the module: do not do it on every start-up.
+  The flags select what is stored: `NUR_STORE_RF` the module setup, with `opFlags`, the Gen2X
+  configuration and the custom hop table on current modules, `NUR_STORE_GPIO` the GPIO settings
+  and `NUR_STORE_BAUDRATE` the baud rate (not all modules use it at start-up). This writes flash
+  in the module: do not do it on every start-up.
 - **Apply them at every start**, and again after `NUR_NOTIFY_BOOT` (see
   [Notifications](12-events.md)). The MCU template does this.
 
@@ -56,15 +59,17 @@ with that:
 | `regionId` (`NUR_SETUP_REGION`) | Regulatory region, a `NUR_REGIONID_*` value. Use the region where the device operates |
 | `inventoryQ`, `inventorySession`, `inventoryRounds` | Used by inventories without parameters (see [Inventory](08-inventory.md#q-session-and-rounds)) |
 | `inventoryTarget` (`NUR_SETUP_INVTARGET`) | Which inventoried flag value is queried, normally `NUR_INVTARGET_A` |
-| `linkFreq`, `rxDecoding`, `rfProfile` | Tag link speed and encoding; the defaults suit most uses |
+| `linkFreq`, `rxDecoding`, `rfProfile` | Tag link speed and encoding; the defaults suit most uses. On NUR2 and NUR3 modules use `rfProfile`: `linkFreq` only selects a matching profile and `rxDecoding` has no effect |
 | `readRssiFilter`, `writeRssiFilter`, `inventoryRssiFilter` | Ignore tags weaker or stronger than given RSSI limits (0 = off) |
 | `opFlags` (`NUR_SETUP_OPFLAGS`) | Feature bits, for example `NUR_OPFLAGS_EN_HOPEVENTS` to receive hop notifications |
 | `autotune` (`NUR_SETUP_AUTOTUNE`) | Automatic antenna re-tuning, see below |
 
 ## Antenna tuning
 
-`NurApiTuneAntenna()` tunes one antenna for the lowest reflected power and applies the result;
-it takes up to about 25 seconds. With `bSaveResults` the result is also stored in the module.
+On modules with antenna tuning, `NurApiTuneAntenna()` tunes one antenna for the lowest reflected
+power and applies the result; it takes up to about 25 seconds. With `bSaveResults` the result is
+also stored in the module. NUR2 and NUR3 modules only measure the reflected power, of the first
+enabled antenna.
 
 ```c
 int dBm[NR_TUNEBANDS];   /* reflected power per band in dBm * 1000; lower is better */
@@ -72,9 +77,10 @@ int dBm[NR_TUNEBANDS];   /* reflected power per band in dBm * 1000; lower is bet
 rc = NurApiTuneAntenna(hApi, 0, 1, 0, dBm);   /* antenna 1 (ID 0), wide tune, do not save */
 ```
 
-`AUTOTUNE_MODE_ENABLE` in `autotune.mode` turns on automatic re-tuning, which helps when the
-antenna's surroundings change. To re-tune only when the reflected power is worse than
-`autotune.threshold_dBm`, also set `AUTOTUNE_MODE_THRESHOLD_ENABLE`.
+`AUTOTUNE_MODE_ENABLE` in `autotune.mode` turns on automatic re-tuning on modules that support it,
+which helps when the antenna's surroundings change; NUR2 and NUR3 modules store the setting but do
+not use it. To re-tune only when the reflected power is worse than `autotune.threshold_dBm`, also
+set `AUTOTUNE_MODE_THRESHOLD_ENABLE`.
 
 ## Other radio settings
 

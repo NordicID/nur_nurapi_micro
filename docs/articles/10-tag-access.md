@@ -37,7 +37,8 @@ static void singulate_by_epc(uint8_t *flags, struct NUR_SINGULATIONBLOCK *sb,
 }
 ```
 
-For a protected bank, also set `RW_SEC` in the flags and the access password in `passwd`.
+For a tag with an access password, also set `RW_SEC` in the flags and the access password in
+`passwd`.
 
 ## Reading
 
@@ -49,7 +50,7 @@ memset(&rd, 0, sizeof(rd));
 singulate_by_epc(&rd.flags, &rd.sb, epc, epcLen);
 rd.rb.bank = NUR_BANK_TID;
 rd.rb.address32 = 0;                        /* word address */
-rd.rb.wordcount = 6;
+rd.rb.wordcount = 6;                        /* 0: to the end of the bank, on modules that support it */
 
 rc = NurApiReadTag(hApi, &rd, NULL, 6 * 2, &words);
 /* NULL buffer: the data stays in hApi->resp->rawdata (words * 2 bytes) until the next call;
@@ -65,7 +66,7 @@ memset(&wr, 0, sizeof(wr));
 singulate_by_epc(&wr.flags, &wr.sb, epc, epcLen);
 wr.wb.bank = NUR_BANK_USER;
 wr.wb.address32 = 0;                        /* word address */
-wr.wb.wordcount = 2;                        /* 1-127 words */
+wr.wb.wordcount = 2;                        /* 1-124 words; NUR2 accepts up to 32 */
 memcpy(wr.wb.data, data, 4);
 
 rc = NurApiWriteTag(hApi, &wr);
@@ -91,9 +92,11 @@ the numbering system bits) are cleared. The new EPC must be whole words, at most
 
 | Code | Meaning |
 | --- | --- |
-| `NUR_ERROR_NO_TAG` | No tag answered: it is out of range, or the singulation mask matched nothing |
+| `NUR_ERROR_G2_SELECT` (`NUR_ERROR_NO_TAG` on some modules) | No tag answered: it is out of range, or the singulation mask matched nothing |
 | `NUR_ERROR_G2_TAG_MEM_OVERRUN` | The address range does not exist, e.g. no user memory on this chip |
 | `NUR_ERROR_G2_TAG_MEM_LOCKED` | The memory is locked: give the access password, or it cannot be written |
 | `NUR_ERROR_G2_TAG_INSUF_POWER` | The tag did not get enough power to write: move it closer |
-| `NUR_ERROR_G2_READ`, `NUR_ERROR_G2_WRITE` | The operation failed in the air; retry |
-| `NUR_ERROR_G2_ACCESS` | The tag access failed |
+| `NUR_ERROR_G2_TAG_RESP` | Another Gen2 tag error; the tag's error code is in `hApi->resp->rawdata[0]` |
+| `NUR_ERROR_G2_READ`, `NUR_ERROR_G2_WRITE` | The operation failed in the air; retry. Some modules also use `NUR_ERROR_G2_WRITE` for a failed lock, permalock or kill |
+| `NUR_ERROR_G2_RD_PART`, `NUR_ERROR_G2_WR_PART` | Only part of the data was read or written |
+| `NUR_ERROR_G2_ACCESS` | The tag access failed, usually because of a wrong access password |

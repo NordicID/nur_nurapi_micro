@@ -442,7 +442,8 @@
   }
 
   function route() {
-    var id = decodeURIComponent(location.hash.slice(1));
+    var id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* malformed escape: use it as it is */ }
     show(id && idToPage[id] ? idToPage[id] : home, id);
     closeResults();
   }
@@ -470,11 +471,13 @@
   function closeResults() { results.classList.remove("open"); sel = -1; }
 
   function highlight(text, terms) {
-    var out = esc(text);
-    terms.forEach(function (t) {
-      out = out.replace(new RegExp("(" + esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"), "<mark>$1</mark>");
-    });
-    return out;
+    /* Split the plain text at all terms at once, longest first; the odd parts are the matches. */
+    var any = terms.slice().sort(function (a, b) { return b.length - a.length; }).map(function (t) {
+      return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }).join("|");
+    return text.split(new RegExp("(" + any + ")", "gi")).map(function (part, i) {
+      return i % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part);
+    }).join("");
   }
 
   function search(query) {

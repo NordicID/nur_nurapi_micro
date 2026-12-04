@@ -23,7 +23,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build  
 python scripts/build_docs.py --check            # doc comments, articles, links, API names
 python -m unittest discover -s tests -t .       # docs generator tests
 python scripts/build_docs.py                    # docs into docs/output/
-bash scripts/version.sh check                   # header, CHANGELOG.md and tag agree
+bash scripts/version.sh check                   # header and CHANGELOG.md agree (add a tag to check it too)
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of these, plus a Cortex-M0 build; it runs on pull requests
@@ -34,7 +34,8 @@ and is called by `release.yml`. `deploy-pages.yml` publishes the docs after a re
 - Every public function (`NURAPICONV NurApi*` in `NurMicroApi.h`) has a `/** ... */` doc comment
   directly above it, under a `// --- Section ---` marker, with an `@param` for each parameter in
   order and an `@return`. Say where the result is found (which `hApi->resp` member) and mark
-  volatile settings and irreversible operations. `--check` enforces this.
+  volatile settings and irreversible operations. `--check` enforces the comment, the parameters and
+  the names, not the rest.
 - Structs that functions take or return are documented, members with `/**< ... */`.
 - Doc comments name only functions and `NUR_*` identifiers this API has; comments copied from the
   full NurApi often do not, and `--check` fails on them.

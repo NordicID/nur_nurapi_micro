@@ -15,7 +15,8 @@ static void on_event(struct NUR_API_HANDLE *hApi)
 {
     switch (hApi->resp->cmd) {
     case NUR_NOTIFY_BOOT:
-        moduleRebooted = 1;   /* unsaved settings are gone */
+        if (hApi->resp->rawdata[0] != 'L')   /* "LOADER": the bootloader, e.g. during an update */
+            moduleRebooted = 1;              /* "APP": unsaved settings are gone */
         break;
     case NUR_NOTIFY_HOPEVENT:
         /* hApi->resp->hopeventdata.freqKhz */
@@ -59,14 +60,14 @@ length.
 
 | Code | When | Data |
 | --- | --- | --- |
-| `NUR_NOTIFY_BOOT` | The module has started | none |
+| `NUR_NOTIFY_BOOT` | The module has started | `rawdata`: "APP", or "LOADER" in the bootloader |
 | `NUR_NOTIFY_HOPEVENT` | Frequency hop, if enabled with `NUR_OPFLAGS_EN_HOPEVENTS` | `hApi->resp->hopeventdata` |
-| `NUR_NOTIFY_AUTOTUNE` | Automatic re-tune, if enabled with `NUR_OPFLAGS_EN_TUNEEVENTS` | `hApi->resp->tuneeventdata` |
-| `NUR_NOTIFY_DIAG` | Diagnostics report, configured with `NurApiDiagSetConfig()` | `hApi->resp->diagreport` |
-| `NUR_NOTIFY_DEBUGMSG` | Debug text from the module | `hApi->respLen` characters in `rawdata` |
+| `NUR_NOTIFY_AUTOTUNE` | Automatic re-tune, if enabled with `NUR_OPFLAGS_EN_TUNEEVENTS`. NUR2 sends it with each inventory, with its carrier cancellation values; NUR3 does not send it | `hApi->resp->tuneeventdata` |
+| `NUR_NOTIFY_DIAG` | Diagnostics report, configured with `NurApiDiagSetConfig()`; warnings are on by default | `hApi->resp->diagreport` |
+| `NUR_NOTIFY_DEBUGMSG` | Debug text from the module; error messages are on by default | `hApi->respLen` characters in `rawdata` |
 | `NUR_NOTIFY_IOCHANGE` | A GPIO or sensor changed, if configured | `rawdata` |
 | `NUR_NOTIFY_TRIGGERREAD` | A GPIO-triggered single tag read | `rawdata` |
-| `NUR_NOTIFY_INVENTORY` | Inventory stream results | `rawdata` |
+| `NUR_NOTIFY_INVENTORY` | Results of an inventory stream or of an inventory triggered by a GPIO or sensor | `rawdata` |
 
 Enable hop and tune notifications through the `opFlags` field of the module setup (see
 [Module Setup](07-module-setup.md)):
@@ -80,10 +81,11 @@ NurApiSetModuleSetup(hApi, &setup);
 
 ## Streaming
 
-The module can also stream inventory results continuously as `NUR_NOTIFY_INVENTORY`
-notifications. This is not recommended with NurMicroApi: the stream needs a fast host and large
-buffers, and the API has no stream functions. Run inventories periodically instead, as the
-[MCU template](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/mcu_template/main.c)
+The module can also stream inventory results continuously as `NUR_NOTIFY_INVENTORY` notifications.
+A stream stops by itself after about 20 seconds, with a last notification whose `stopped` field is
+1. Streaming is not recommended with NurMicroApi: the stream needs a fast host and large buffers,
+and the API has no stream functions. Run inventories periodically instead, as the [MCU
+template](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/mcu_template/main.c)
 does. `NurApiStopContinuous()` stops any continuous operation the module is running.
 
 ## Other handlers

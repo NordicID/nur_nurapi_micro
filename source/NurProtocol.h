@@ -336,12 +336,12 @@ struct NUR_IDBUFFER_ENTRY
 {
 	int8_t rssi;	/**< RSSI in dBm. */
 	uint8_t scaledRssi;	/**< RSSI scaled to 0-100. */
-	uint16_t timestamp;	/**< Module timestamp in ms (tag phase with NUR_OPFLAGS_EN_TAG_PHASE). */
+	uint16_t timestamp;	/**< Time in ms from the start of the inventory command; bit 15 is set if inventory read data was cut to 64 bytes. Tag phase with NUR_OPFLAGS_EN_TAG_PHASE. */
 	uint32_t freq;	/**< Frequency in kHz (exact BLF in Hz with NUR_OPFLAGS_EN_EXACT_BLF). */
 	uint8_t dataLen;	/**< Bytes of inventory read data after the EPC; 0 without inventory read. */
 	uint16_t pc;	/**< Tag PC word. */
 	uint8_t channel;	/**< Channel index in the hop table. */
-	uint8_t antennaId;	/**< Zero-based ID of the antenna that read the tag. */
+	uint8_t antennaId;	/**< Zero-based ID of the antenna that read the tag with the strongest RSSI. */
 	uint8_t epcLen;	/**< EPC length in bytes. */
 	/* EPC + associated data */
 	uint8_t *epcData;	/**< EPC, followed by dataLen bytes of inventory read data. */
@@ -455,7 +455,7 @@ struct NUR_READBLOCK
 		uint32_t address32;	/**< Word address to start reading at. */
 		uint64_t address64;	/**< 64-bit word address, used with the RW_EA2 flag. */
 	};
-	uint8_t wordcount;	/**< Number of words to read. */
+	uint8_t wordcount;	/**< Number of words to read; 0 = to the end of the bank (not supported by all modules). */
 } NUR_PACKED;
 
 /** What NurApiWriteTag() writes. */
@@ -467,7 +467,7 @@ struct NUR_WRITEBLOCK
 		uint32_t address32;	/**< Word address to start writing at. */
 		uint64_t address64;	/**< 64-bit word address, used with the RW_EA2 flag. */
 	};
-	uint8_t wordcount;	/**< Number of words to write, 1-127. */
+	uint8_t wordcount;	/**< Number of words to write, 1-124 (1-122 with RW_EA2); some modules accept fewer. */
 	uint8_t data[255];	/**< Data to write, wordcount * 2 bytes. */
 } NUR_PACKED;
 
@@ -498,7 +498,7 @@ struct NUR_PERMALOCKBLOCK
 	uint8_t lock;	/**< 0 = read the permalock bits; 1 = permalock the blocks set in wMask (irreversible). */
 	uint8_t bank;	/**< Memory bank, normally NUR_BANK_USER. */
 	uint32_t addr;	/**< First mask word; each word covers 16 blocks. */
-	uint8_t range;	/**< Number of mask words, 1-255. */
+	uint8_t range;	/**< Number of mask words, 1-255 (1-124 when locking). */
 	uint16_t wMask[255];	/**< Mask words when locking; the most significant bit is the first block. */
 } NUR_PACKED;
 
@@ -557,8 +557,8 @@ struct NUR_CMD_BLKERASE_PARAMS
 /** Parameters of NurApiSetLockRaw(). */
 struct NUR_CMD_LOCK_PARAMS
 {
-	uint8_t flags;	/**< RW_SEC (needed: locking needs the secured state) and RW_SBP to select the tag. */
-	uint32_t passwd;	/**< Access password; 0 for a tag without one. */
+	uint8_t flags;	/**< RW_SEC to use passwd and RW_SBP to select the tag. */
+	uint32_t passwd;	/**< Access password, used with RW_SEC; needed if the tag has a non-zero one. */
 
 	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */
 	struct NUR_LOCKBLOCK lb;	/**< Lock payload. */
@@ -567,7 +567,7 @@ struct NUR_CMD_LOCK_PARAMS
 /** Parameters of NurApiPermalock(). */
 struct NUR_CMD_PERMALOCK_PARAM
 {
-	uint8_t flags;	/**< RW_* bits: RW_SEC, RW_SBP, RW_EA1, RW_EA2. */
+	uint8_t flags;	/**< RW_* bits: RW_SEC, RW_SBP, RW_EA1. */
 	uint32_t passwd;	/**< Access password, used with RW_SEC. */
 
 	struct NUR_SINGULATIONBLOCK sb;	/**< Tag selection, used with RW_SBP. */

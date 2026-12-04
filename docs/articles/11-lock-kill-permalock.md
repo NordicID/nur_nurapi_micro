@@ -40,8 +40,8 @@ static struct NUR_CMD_LOCK_PARAMS lk;
 
 memset(&lk, 0, sizeof(lk));
 singulate_by_epc(&lk.flags, &lk.sb, epc, epcLen);
-lk.flags |= RW_SEC;                          /* locking needs the secured state */
-lk.passwd = accessPassword;                  /* 0 for a tag without one */
+lk.flags |= RW_SEC;                          /* only for a tag with an access password */
+lk.passwd = accessPassword;
 lk.lb.mask = 3 << 4;                         /* change the EPC bank ... */
 lk.lb.action = NUR_LOCK_SECURED << 4;        /* ... to secured */
 rc = NurApiSetLockRaw(hApi, &lk);
@@ -68,8 +68,8 @@ Block permalock permanently locks blocks of user memory; the block size depends 
 and only some chips support it. `NurApiPermalock()` both reads and sets the permalock bits:
 
 - `plb.lock` 0 reads the bits into `hApi->resp->permalock`; 1 locks the blocks set in `plb.wMask`.
-- `plb.addr` is the first mask word and `plb.range` the number of mask words (1-255). Each mask
-  word covers 16 blocks; its most significant bit is the first block.
+- `plb.addr` is the first mask word and `plb.range` the number of mask words (1-255, or 1-124 when
+  locking). Each mask word covers 16 blocks; its most significant bit is the first block.
 - `plb.bank` is normally `NUR_BANK_USER`.
 
 Read the current bits first to see what is already locked. The structure holds up to 255 mask

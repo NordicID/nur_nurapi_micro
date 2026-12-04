@@ -20,31 +20,34 @@ char mode;
 NurApiGetMode(hApi, &mode);
 if (mode == 'A') {
     NurApiEnterBoot(hApi);                      /* restarts the module into the bootloader */
-    /* wait for the restart, reopen the port if needed, check NurApiGetMode() == 'B' */
+    /* USB: close the port now. Wait for the restart, reopen, and continue only in mode 'B' */
 }
 
 rc = NurApiProgramApp(hApi, on_progress, image, imageLen);
 
 if (rc == NUR_SUCCESS) {
     NurApiEnterBoot(hApi);                      /* in the bootloader: back to the application */
-    /* wait, then check NurApiGetMode() == 'A' and NurApiGetVersions() */
+    /* close, wait and reopen as above, then check for mode 'A' and NurApiGetVersions() */
 }
 ```
 
 ## Switching modes
 
 `NurApiEnterBoot()` answers, then restarts the module into its other firmware: from the
-application into the bootloader, and from the bootloader back into the application. Wait for the
-restart before the next command. A USB-connected module re-enumerates when it restarts: its
-serial port disappears and comes back, so close and reopen it. On a plain UART the link stays
-open. The sample retries `NurApiGetMode()` for up to 15 seconds.
+application into the bootloader, and from the bootloader back into the application, if the
+application image is valid. Some modules answer but stay in the application, so always check the
+mode with `NurApiGetMode()` before programming. Wait for the restart before the next command. A
+USB-connected module re-enumerates when it restarts: its serial port disappears and comes back.
+Close the port right after `NurApiEnterBoot()` returns and reopen it after the restart: on Linux,
+a port still open then comes back under another name. On a plain UART the link stays open. The
+sample retries `NurApiGetMode()` for up to 15 seconds.
 
 ## Programming
 
-`NurApiProgramApp()` writes the image in `NUR_FLASH_PAGE_SIZE` (256-byte) pages, retrying each
-page, and then validates it with a CRC-32; its documentation lists the costs. The image only
-needs to be readable: on an MCU, pass a pointer to it in flash. The TX buffer must hold one page
-write, about 270 bytes.
+`NurApiProgramApp()` writes the image in `NUR_FLASH_PAGE_SIZE` (256-byte) pages and then validates
+it with a CRC-32; its documentation lists the costs. The image only needs to be readable: on an
+MCU, pass a pointer to it in flash (cast a `const` image to `uint8_t *`; the API does not change
+it). The TX buffer must hold one page write, about 270 bytes.
 
 If programming is interrupted, for example by a power loss, the module stays in the bootloader,
 which survives. Start the update again to finish it.

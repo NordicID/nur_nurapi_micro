@@ -70,11 +70,11 @@ The API's own stack use is small, with two exceptions:
 
 ## Packed structures and compilers
 
-The command and response structures in `NurProtocol.h` must match the protocol byte for byte,
-so they are packed. The header packs them for GCC-compatible compilers (GCC, Clang, Arm Compiler
-6) with `__attribute__((packed))`, and with `#pragma pack` on `_WIN32`. For other compilers, for
+The command and response structures in `NurProtocol.h` must match the protocol byte for byte, so
+they are packed. The header packs them for GCC-compatible compilers (GCC, Clang, Arm Compiler 6)
+with `__attribute__((packed))`, and with `#pragma pack` on `_WIN32`. For other compilers, for
 example IAR, add your compiler's packing there. Do not define `NURMICROAPI_ALIGNED`: it turns the
-packing off.
+`__attribute__((packed))` off.
 
 The protocol is little-endian. Some commands are copied from, and all responses are read
 through, the packed structures, so the API assumes a little-endian CPU, as common MCUs are.

@@ -271,6 +271,18 @@ class ArticleTest(unittest.TestCase):
             self.assertIn(expected, problems)
         self.assertNotIn("NurApiAlsoNope", problems)
 
+    def test_unsupported_links_and_deep_headings_are_reported(self):
+        api = self.api_with_articles({
+            "01-a.md": "# A\n\n##### Deep\n\n[x](image.png) [y](01-a.md#a.b) [z](https://example.com/a)\n"})
+        problems = "\n".join(build_docs.check(api))
+        for expected in ("heading #deep is too deep", "link to image.png", "link to 01-a.md#a.b"):
+            self.assertIn(expected, problems)
+        self.assertNotIn("example.com", problems)
+
+    def test_check_includes_the_build_checks(self):
+        with mock.patch.object(build_docs, "LLMS_TXT", build_docs.LLMS_TXT + "\nCall `NurApiBogus()`.\n"):
+            self.assertEqual(quietly(build_docs.main, ["--check"]), 1)
+
     def test_build_reports_its_own_broken_links(self):
         # Problems check() would report: the build must not write files or raise either.
         api = self.api_with_articles({"01-a.md": "# A\n\n[y](02-b.md#nope) [z](#nowhere)\n", "02-b.md": "# B\n"})

@@ -1,10 +1,10 @@
 # Overview
 
-NurMicroApi is a C API for Nordic ID NUR UHF RFID modules, made for devices with limited
-resources such as microcontrollers. It is plain C99 with no dependencies: no operating system,
-no heap allocation and, by default, no C library calls. The application provides the serial
-link and two buffers; the API builds the commands, parses the responses and hands back the
-results.
+NurMicroApi is a C API for Nordic ID NUR UHF RFID modules, made for devices with limited resources
+such as microcontrollers. It is C99 (plus anonymous unions, which C11 and common C99 compilers
+have) with no dependencies: no operating system, no heap allocation and, by default, no C library
+calls. The application provides the serial link and two buffers; the API builds the commands,
+parses the responses and hands back the results.
 
 ```c
 #include "NurMicroApi.h"
@@ -59,7 +59,7 @@ discovery, and the higher-level helpers of the full NurApi for desktop operating
 ```text
 application                NurMicroApi                         NUR module
 -----------                -----------                         ----------
-NurApiInventory(hApi) ---> command packet in TxBuffer --write--> runs the inventory
+NurApiInventory(hApi, NULL) -> command packet in TxBuffer --write--> runs the inventory
                                                                  |
 return code         <---- response parsed in RxBuffer <--read--- response packet
 hApi->resp->inventory      (hApi->resp points into it)
@@ -78,8 +78,8 @@ passed to a callback (see [Notifications](12-events.md)).
 
 ## Conventions
 
-- **Return codes.** Every function returns `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code. See
-  [Error Handling](06-errors.md).
+- **Return codes.** Functions that talk to the module return `NUR_SUCCESS` (0) or a `NUR_ERROR_*`
+  code. See [Error Handling](06-errors.md).
 - **Results are in `hApi->resp`.** `resp` points to the last response in the RX buffer; each
   function documents which member of the union holds its result, for example
   `hApi->resp->inventory`. The next call overwrites it, so copy what you need first.

@@ -11,7 +11,7 @@ shows the whole sequence.
 static int on_tag(struct NUR_API_HANDLE *hApi, struct NUR_IDBUFFER_ENTRY *tag)
 {
     /* tag->epcData: tag->epcLen bytes, valid only during this call: copy what you keep */
-    return NUR_SUCCESS;            /* non-zero stops fetching */
+    return NUR_SUCCESS;            /* non-zero stops NurApiFetchTags(); NurApiFetchTagAt() ignores it */
 }
 
 int read_tags(struct NUR_API_HANDLE *hApi)
@@ -23,12 +23,14 @@ int read_tags(struct NUR_API_HANDLE *hApi)
         return rc;
 
     rc = NurApiInventory(hApi, NULL);   /* NULL: Q, session and rounds from the module setup */
-    if (rc == NUR_ERROR_NO_TAG)
-        return NUR_SUCCESS;        /* an empty field, not a failure */
-    if (rc != NUR_SUCCESS)
+    if (rc != NUR_SUCCESS && rc != NUR_ERROR_NO_TAG)
         return rc;
 
-    count = hApi->resp->inventory.numTagsMem;   /* save it: the next call overwrites resp */
+    /* NO_TAG is not a failure: the field is empty, or only the last of several antennas saw nothing. */
+    rc = NUR_SUCCESS;
+    count = 0;
+    if (hApi->respLen >= sizeof(hApi->resp->inventory))
+        count = hApi->resp->inventory.numTagsMem;   /* save it: the next call overwrites resp */
     for (n = 0; n < count && rc == NUR_SUCCESS; n++)
         rc = NurApiFetchTagAt(hApi, 1, n, on_tag);
     return rc;
@@ -53,9 +55,9 @@ The callback gets a `struct NUR_IDBUFFER_ENTRY`:
 | Field | Meaning |
 | --- | --- |
 | `epcData`, `epcLen` | The EPC (points into the RX buffer, valid during the callback only) |
-| `antennaId` | Zero-based ID of the antenna that saw the tag |
+| `antennaId` | Zero-based ID of the antenna that saw the tag with the strongest RSSI |
 | `rssi`, `scaledRssi` | Signal strength in dBm, and scaled to 0-100 (metadata) |
-| `freq`, `channel`, `timestamp` | Frequency in kHz, channel index, module timestamp in ms (metadata) |
+| `freq`, `channel`, `timestamp` | Frequency in kHz, channel index, and time in ms from the start of the inventory, 16 bits (metadata) |
 | `pc` | The tag's PC word (metadata) |
 | `dataLen` | Bytes of inventory read data after the EPC (see [inventory read](09-select-filters.md#inventory-read)) |
 
@@ -79,7 +81,8 @@ answer at all.
 
 ## Finding a single tag
 
-`NurApiScanSingle()` waits until exactly one tag is in the field and reads its EPC into
-`hApi->resp->scansingle`. It suits applications where tags are presented one at a time, such as a
-desk reader. `NurApiTraceTag()` looks for one particular tag by a memory mask and reports its
-RSSI, which helps when locating a tag.
+`NurApiScanSingle()` searches until the first tag answers and returns its EPC in
+`hApi->resp->scansingle`. With several tags in the field it can be any of them. It suits
+applications where tags are presented one at a time, such as a desk reader. `NurApiTraceTag()`
+looks for one particular tag by a memory mask and reports its RSSI, which helps when locating a
+tag.

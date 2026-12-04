@@ -455,6 +455,7 @@ Article = collections.namedtuple("Article", "file title markdown")
 ARTICLE_FILE = re.compile(r"\d\d-[\w-]+\.md$")
 ARTICLE_LINK = re.compile(r"\]\((?!https?:|#)([^)#\s]+\.md)(?:#([\w-]+))?\)")
 ANCHOR_LINK = re.compile(r"\]\(#([\w-]+)\)")
+LINK = re.compile(r"\]\(([^)]*)\)")
 HEADING = re.compile(r"^(#{1,6}) (.+)$")
 # API names written in backticks: functions, NUR_* names, the flag macros and the build options.
 API_NAME = re.compile(r"`(?:struct |enum )?((?:NurApi\w+|NurCRC16|NUR_\w*[A-Za-z0-9]"
@@ -630,6 +631,13 @@ def check(api):
         if not a.title:
             problems.append(where + ": must start with a '# Title' line")
         text = strip_code_blocks(a.markdown)
+        for target in LINK.findall(text):
+            link = "](%s)" % target
+            if not (re.match("https?:", target) or ARTICLE_LINK.fullmatch(link) or ANCHOR_LINK.fullmatch(link)):
+                problems.append(where + ": link to %s is not a URL, NN-name.md#anchor or #anchor" % target)
+        for _, level, hid in headings(a.markdown.split("\n")):
+            if level > 4:  # the guide moves headings down two levels, and Markdown has six
+                problems.append(where + ": heading #%s is too deep (at most ####)" % hid)
         for target, anchor in ARTICLE_LINK.findall(text):
             if not ARTICLE_FILE.match(target) or target not in files:
                 problems.append(where + ": link to %s is not an article (use NN-name.md)" % target)
@@ -951,8 +959,8 @@ def build_api_md(api, link, timestamp):
         "> Source: %s" % REPO_URL, "",
         "Single-file reference for NurMicroApi, the C API for Nordic ID NUR UHF RFID modules on "
         "microcontrollers and other small devices. The **Guide** explains concepts and workflows "
-        "with examples; the **API Reference** lists every public function, structure, enum, error "
-        "code and build option, generated from the headers. Headings are predictable: search for "
+        "with examples; the **API Reference** lists every public function with the structures "
+        "and enums it uses, the error codes and build options, generated from the headers. Headings are predictable: search for "
         "``#### `NurApiInventory()` ``, ``#### `struct NUR_API_HANDLE` ``, ``#### `enum NUR_BANK` `` "
         "or a constant name such as `NUR_ERROR_NO_TAG`.", "",
         "## Guide", ""]
@@ -1010,7 +1018,7 @@ def build_api_md(api, link, timestamp):
 LLMS_TXT = """# NurMicroApi
 
 > C API for Nordic ID NUR UHF RFID modules on microcontrollers and other small devices. v{version}
-> Plain C99: no OS, no heap, no C library needed. The application provides the serial link and two buffers.
+> C99 plus anonymous unions: no OS, no heap, no C library needed. The application provides the serial link and two buffers.
 
 Full single-file reference (guide + API + constants): {pages}/{api_md}
 
@@ -1053,9 +1061,9 @@ int read_tags(void)
     while (NurApiPing(h) != NUR_SUCCESS) {{ }}
     NurApiClearTags(h);
     rc = NurApiInventory(h, NULL);
-    if (rc == NUR_ERROR_NO_TAG) return NUR_SUCCESS;
-    if (rc != NUR_SUCCESS) return rc;
-    count = h->resp->inventory.numTagsMem;
+    if (rc != NUR_SUCCESS && rc != NUR_ERROR_NO_TAG) return rc;
+    rc = NUR_SUCCESS;
+    count = h->respLen >= sizeof(h->resp->inventory) ? h->resp->inventory.numTagsMem : 0;
     for (n = 0; n < count && rc == NUR_SUCCESS; n++)
         rc = NurApiFetchTagAt(h, 1, n, on_tag);
     return rc;
@@ -1064,9 +1072,11 @@ int read_tags(void)
 
 ## Key rules
 
-- Every function returns `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code; use the names, not numbers.
+- Functions that talk to the module return `NUR_SUCCESS` (0) or a `NUR_ERROR_*` code; use the names,
+  not numbers.
 - Results are in `hApi->resp` (a union in the RX buffer); the next call overwrites it.
-- `NUR_ERROR_NO_TAG` from an inventory means an empty field, not a failure.
+- `NUR_ERROR_NO_TAG` from an inventory is not a failure: the field is empty, or the last of several
+  antennas saw no tags.
 - The TX buffer is not bounds-checked: size it for the largest command sent. The RX buffer must
   hold the largest response; `NurApiFetchTagAt()` needs room for one tag only.
 - Not re-entrant: one call at a time, from one task. Never call NurApi functions from callbacks.
@@ -1115,7 +1125,8 @@ def write(path, text):
 
 
 def build(api, out_dir):
-    """Write the outputs; returns the problems found instead when there are any."""
+    """Write the outputs (only check them if out_dir is None); returns the problems found instead
+    when there are any."""
     timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     api_md, problems = build_api_md(api, Linker(reference_anchors(api)), timestamp)
     llms = build_llms_txt(api)
@@ -1129,6 +1140,8 @@ def build(api, out_dir):
             h_api=content_hash(api_md), h_llms=content_hash(llms), timestamp=timestamp)
     except (KeyError, ValueError) as e:
         return ["docs/index.html: bad placeholder %s" % e]
+    if out_dir is None:
+        return []
     os.makedirs(out_dir, exist_ok=True)
     print("Building docs into %s" % shown(out_dir))
     write(os.path.join(out_dir, API_MD), api_md)
@@ -1155,8 +1168,8 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 1
     problems = check(api)
-    if not problems and not args.check:
-        problems = build(api, args.out)
+    if not problems:
+        problems = build(api, None if args.check else args.out)
     if problems:
         print("\n".join(problems), file=sys.stderr)
         print("%d problem(s)" % len(problems), file=sys.stderr)

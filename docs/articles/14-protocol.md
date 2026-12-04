@@ -27,7 +27,8 @@ Header flags in responses:
 
 - `PACKET_FLAG_UNSOL`: a notification, not a response (see [Notifications](12-events.md)).
 - `PACKET_FLAG_IRDATA`: the tag data includes inventory read data.
-- `PACKET_FLAG_ACK`: the module wants an acknowledgement; the API sends it.
+- `PACKET_FLAG_ACK`: the module wants an acknowledgement; the API sends it. Modules ask for it
+  only if the host has enabled it, which this API does not do.
 
 ## Sending a raw command
 

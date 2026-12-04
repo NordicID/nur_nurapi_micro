@@ -48,7 +48,9 @@ rc = NurApiInventoryEx(hApi, &params);       /* then fetch as after NurApiInvent
 - Up to `NUR_MAX_FILTERS` (8) filters, applied in order. Only the used bytes of each mask are
   sent.
 
-The results are as for `NurApiInventory()`, including `NUR_ERROR_NO_TAG` when nothing matched.
+The results are as for `NurApiInventory()`, except that the call succeeds with `numTagsFound` 0
+when nothing matched. Each call uses only the next enabled antenna: with several antennas, call it
+once per antenna. Do not pass NULL parameters: the module then runs no inventory.
 
 ## Inventory read
 
@@ -60,7 +62,11 @@ set it, run inventories, and restore the previous configuration when done. From 
 ```c
 struct NUR_CMD_IRCONFIG_PARAMS saved, ir;
 
-NurApiGetInventoryReadConfig(hApi);
+rc = NurApiGetInventoryReadConfig(hApi);
+if (rc != NUR_SUCCESS)
+    return rc;
+if (hApi->respLen < sizeof(saved))
+    return NUR_ERROR_INVALID_LENGTH;
 saved = hApi->resp->irconfig;        /* to restore it afterwards */
 
 memset(&ir, 0, sizeof(ir));
@@ -77,7 +83,8 @@ NurApiInventory(hApi, NULL);         /* then fetch the tags */
 NurApiSetInventoryReadConfig(hApi, &saved);
 ```
 
-In the fetch callback the data follows the EPC: `tag->dataLen` bytes from
-`tag->epcData + tag->epcLen`. Tags whose read fails, for example because the bank is shorter
-than requested, are not reported. At most `NUR_MAX_IRDATA_LENGTH` (64) bytes can be read per
-tag. Inventory read needs firmware support (`NUR_DC_INVREAD`).
+Fetch the tags with `includeMeta` set: without it the module leaves the data out. In the fetch
+callback the data follows the EPC: `tag->dataLen` bytes from `tag->epcData + tag->epcLen`. Tags
+whose read fails, for example because the bank is shorter than requested, are not reported. At
+most `NUR_MAX_IRDATA_LENGTH` (64) bytes can be read per tag. Inventory read needs firmware support
+(`NUR_DC_INVREAD`).
