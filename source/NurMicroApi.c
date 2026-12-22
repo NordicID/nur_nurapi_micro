@@ -633,6 +633,124 @@ int NURAPICONV NurApiDiagGetReport(struct NUR_API_HANDLE *hNurApi, uint32_t flag
 
 	return error;
 }
+/* Offset just past each struct NUR_HID_CONFIG member, in the order of the NUR_HID_FIELD_* bits */
+static const uint8_t hidFieldEnd[] = { 1, 2, 3, 4, 5, 6, 7, 9, 11, 13 };
+
+static int HidGetConfigResponse(struct NUR_API_HANDLE *hNurApi, struct NUR_HID_CONFIG *config, uint32_t *fieldMask, uint8_t *state)
+{
+	struct NUR_CMD_HIDCONFIG_CFG_RESP *pResp = &hNurApi->resp->hidconfig;
+
+	if (hNurApi->respLen < sizeof(struct NUR_CMD_HIDCONFIG_CFG_RESP)) {
+		return NUR_ERROR_INVALID_LENGTH;
+	}
+	if (config) {
+		nurMemcpy(config, &pResp->cfg, sizeof(struct NUR_HID_CONFIG));
+	}
+	if (fieldMask) {
+		*fieldMask = pResp->fieldMask;
+	}
+	if (state) {
+		*state = pResp->state;
+	}
+	return NUR_SUCCESS;
+}
+
+int NURAPICONV NurApiHidGetConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_HID_CONFIG *config, uint32_t *fieldMask, uint8_t *state)
+{
+	int error;
+	uint16_t payloadLen = 0;
+	uint8_t *payloadBuffer = TxPayloadDataPtr;
+
+	PacketByte(payloadBuffer, NUR_CMD_HIDCONFIG_CFG, &payloadLen);
+
+	error = NurApiXchPacket(hNurApi, NUR_CMD_HIDCONFIG, payloadLen, DEF_TIMEOUT);
+	if (error == NUR_SUCCESS) {
+		error = HidGetConfigResponse(hNurApi, config, fieldMask, state);
+	}
+	return error;
+}
+
+int NURAPICONV NurApiHidSetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t fieldMask, const struct NUR_HID_CONFIG *config)
+{
+	int error;
+	uint16_t payloadLen = 0;
+	uint8_t *payloadBuffer = TxPayloadDataPtr;
+	uint8_t fieldBytes = 0;
+	unsigned int n;
+
+	if (config == NULL || fieldMask == 0 || (fieldMask & ~(uint32_t)NUR_HID_FIELD_ALL) != 0) {
+		return NUR_ERROR_INVALID_PARAMETER;
+	}
+
+	/* The members are sent from the first one up to the last one named in the mask */
+	for (n = 0; n < sizeof(hidFieldEnd); n++) {
+		if (fieldMask & (1UL << n)) {
+			fieldBytes = hidFieldEnd[n];
+		}
+	}
+
+	PacketByte(payloadBuffer, NUR_CMD_HIDCONFIG_CFG, &payloadLen);
+	PacketDword(payloadBuffer, GET_DWORD(fieldMask), &payloadLen);
+	nurMemcpy(&payloadBuffer[payloadLen], config, fieldBytes);
+	payloadLen += fieldBytes;
+
+	error = NurApiXchPacket(hNurApi, NUR_CMD_HIDCONFIG, payloadLen, DEF_TIMEOUT);
+	if (error == NUR_SUCCESS) {
+		error = HidGetConfigResponse(hNurApi, NULL, NULL, NULL);
+	}
+	return error;
+}
+
+int NURAPICONV NurApiHidGetFormat(struct NUR_API_HANDLE *hNurApi, char *format, uint32_t formatSize)
+{
+	int error;
+	uint16_t payloadLen = 0;
+	uint8_t *payloadBuffer = TxPayloadDataPtr;
+
+	PacketByte(payloadBuffer, NUR_CMD_HIDCONFIG_GETFORMAT, &payloadLen);
+
+	error = NurApiXchPacket(hNurApi, NUR_CMD_HIDCONFIG, payloadLen, DEF_TIMEOUT);
+	if (error == NUR_SUCCESS) {
+		if (format == NULL || formatSize <= RxPayloadLen) {
+			return NUR_ERROR_BUFFER_TOO_SMALL;
+		}
+		nurMemcpy(format, hNurApi->resp->rawdata, (int)RxPayloadLen);
+		format[RxPayloadLen] = '\0';
+	}
+	return error;
+}
+
+/* Send a sub command followed by a text of at most maxLen characters; NULL is an empty text */
+static int HidSendText(struct NUR_API_HANDLE *hNurApi, uint8_t subCmd, const char *text, uint32_t maxLen)
+{
+	uint16_t payloadLen = 0;
+	uint8_t *payloadBuffer = TxPayloadDataPtr;
+	uint32_t len = 0;
+
+	while (text != NULL && text[len] != '\0') {
+		if (++len > maxLen) {
+			return NUR_ERROR_INVALID_PARAMETER;
+		}
+	}
+
+	PacketByte(payloadBuffer, subCmd, &payloadLen);
+	if (len > 0) {
+		nurMemcpy(&payloadBuffer[payloadLen], text, (int)len);
+		payloadLen += (uint16_t)len;
+	}
+
+	return NurApiXchPacket(hNurApi, NUR_CMD_HIDCONFIG, payloadLen, DEF_TIMEOUT);
+}
+
+int NURAPICONV NurApiHidSetFormat(struct NUR_API_HANDLE *hNurApi, const char *format)
+{
+	return HidSendText(hNurApi, NUR_CMD_HIDCONFIG_SETFORMAT, format, NUR_HID_FORMAT_MAX_LEN);
+}
+
+int NURAPICONV NurApiHidTest(struct NUR_API_HANDLE *hNurApi, const char *text)
+{
+	return HidSendText(hNurApi, NUR_CMD_HIDCONFIG_TEST, text, NUR_HID_TEST_MAX_LEN);
+}
 
 int NURAPICONV NurApiGetGen2XConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_GEN2X_CONFIG* cfg)
 {

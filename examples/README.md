@@ -16,6 +16,7 @@ explains what it shows, which API calls it uses and what it costs in memory. The
 | [07_events](07_events/events.c) | Unsolicited notifications (frequency hops, auto-tune, boot) | `UnsolEventHandler`, `NurApiWaitEvent` |
 | [08_module_setup](08_module_setup/module_setup.c) | Show and change TX level, antennas, AutoTune; tune the antenna | `NurApiGetModuleSetup`, `NurApiSetModuleSetup`, `NurApiTuneAntenna` |
 | [09_fw_update](09_fw_update/fw_update.c) | Switch between application and bootloader; program firmware | `NurApiEnterBoot`, `NurApiProgramApp` |
+| [10_hid_keyboard](10_hid_keyboard/hid_keyboard.c) | Show and change the USB HID keyboard mode, in which the module types the tags it reads | `NurApiHidGetConfig`, `NurApiHidSetConfig`, `NurApiHidSetFormat`, `NurApiHidTest` |
 | [mcu_template](mcu_template/main.c) | Bare-metal starting point: UART stubs, small static buffers, main loop | (see below) |
 
 Shared code in [common/](common/) is not needed to use the API; it keeps the samples short:
@@ -58,7 +59,7 @@ ignore it.
 
 Samples that change tags or the module are careful about it: nothing permanent happens without
 `--confirm` (`05_tag_memory write`/`write-epc`, `06_lock_kill`, `09_fw_update`,
-`08_module_setup tune --save`). `04_inventory_read`
+`08_module_setup tune --save`, every change of `10_hid_keyboard`). `04_inventory_read`
 and `07_events` restore the settings they change; `08_module_setup` changes the setup only until
 power-off (it never stores it).
 
