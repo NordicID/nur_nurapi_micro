@@ -75,21 +75,37 @@ so the keyboard suits a few tags at a time, not a large tag population.
 
 ## Reading
 
-With `NUR_HID_TRIGGER_AUTO` the module reads all the time, with the stored module setup (TX
-level, region, antennas, session, Q: see [Module Setup](07-module-setup.md)). A tag is typed
-once when it is found. It is typed again only after it has been out of the field for
-`holdOffMs`. After a read round that found nothing the module pauses for `autoIntervalMs`.
+The module reads with the stored module setup (TX level, region, antennas, session, Q: see
+[Module Setup](07-module-setup.md)). `triggers` selects what starts a read; the bits can be
+combined:
 
-In the current module firmware `NUR_HID_TRIGGER_AUTO` is the only trigger that reads, and
-`NUR_HID_LAYOUT_US` the only layout: the module rejects other layouts and stores, but does not
-use, the other triggers, the lock key members and the `NUR_HID_OPTION_NUMPAD_DIGITS` and
-`NUR_HID_OPTION_CAPSLOCK_COMP` options.
+- `NUR_HID_TRIGGER_AUTO`: the module reads all the time. A tag is typed once when it is found,
+  and again only after it has been out of the field for `holdOffMs`. After a read round that
+  typed no new tag the module pauses for `autoIntervalMs`.
+- `NUR_HID_TRIGGER_GPIO`: a GPIO or sensor input configured to scan a single tag or to
+  inventory (see `NurApiSetGPIOConfig()`) starts that read, and the tags are typed instead of
+  being sent as notifications. A GPIO input starts the read only on its configured edge.
+- `NUR_HID_TRIGGER_LED`: pressing the lock key selected with `ledKey` twice within 500 ms, on
+  any keyboard of the USB host, starts the read selected with `ledAction`. The two presses
+  leave the lock state as it was; one press alone starts nothing. Some KVM switches use a
+  double press of Scroll Lock themselves: select another key then.
+
+A single read (`NUR_HID_LEDACTION_SINGLE`, or a GPIO input that scans a single tag) reads
+until a round finds a tag, for at most the scan single trigger timeout of the module setup,
+and types the strongest tag. An inventory read types every tag once and ends when no new tag
+has been typed for the inventory trigger timeout of the module setup.
+
+In the current module firmware `NUR_HID_LAYOUT_US` is the only layout the module accepts, and
+the `NUR_HID_OPTION_NUMPAD_DIGITS` and `NUR_HID_OPTION_CAPSLOCK_COMP` options are stored but
+not used.
 
 ## A host using this API has priority
 
 Any command sent with this API stops the reading, drops the keys not typed yet and sets
-`NUR_HID_STATE_PAUSED`. Typing resumes when no command has arrived for `hostQuietMs`. An open
-serial port alone does not pause the keyboard.
+`NUR_HID_STATE_PAUSED`. Reading resumes when no command has arrived for `hostQuietMs`; tags
+still in the field are then typed again. Until then the triggers are ignored, and GPIO and
+sensor inputs send their notifications as without keyboard mode. An open serial port alone
+does not pause the keyboard.
 
 ## Testing
 

@@ -878,7 +878,7 @@ struct NUR_HID_CONFIG
 	uint8_t ledAction;	/**< NUR_HID_LEDACTION_*: what the NUR_HID_TRIGGER_LED trigger starts. */
 	uint16_t holdOffMs;	/**< Time in ms a tag must be out of the field before it is typed again. */
 	uint16_t hostQuietMs;	/**< Time in ms without NUR commands before typing resumes; at least NUR_HID_HOSTQUIET_MIN. */
-	uint16_t autoIntervalMs;	/**< Pause in ms after a read round that found no tag, with NUR_HID_TRIGGER_AUTO. */
+	uint16_t autoIntervalMs;	/**< Pause in ms after a read round that typed no new tag, with NUR_HID_TRIGGER_AUTO. */
 } NUR_PACKED;
 
 /** Response of NurApiHidGetConfig() and NurApiHidSetConfig(). */
