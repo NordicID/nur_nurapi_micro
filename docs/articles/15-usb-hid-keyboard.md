@@ -104,8 +104,10 @@ The module reads with the stored module setup (TX level, region, antennas, sessi
 combined:
 
 - `NUR_HID_TRIGGER_AUTO`: the module reads all the time. A tag is typed once when it is found,
-  and again only after it has been out of the field for `holdOffMs`. After a read round that
-  typed no new tag the module pauses for `autoIntervalMs`.
+  and again only after it has been out of the field for `holdOffMs`. A tag counts as out of
+  the field only when the read rounds have also missed it twice in a row on every antenna in
+  use, so a short hold-off time does not type a tag that stays again and again. After a read
+  round that typed no new tag the module pauses for `autoIntervalMs`.
 - `NUR_HID_TRIGGER_GPIO`: a GPIO or sensor input configured to scan a single tag or to
   inventory (see `NurApiSetGPIOConfig()`) starts that read, and the tags are typed instead of
   being sent as notifications. A GPIO input starts the read only on its configured edge.
