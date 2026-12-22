@@ -1891,8 +1891,9 @@ int NURAPICONV NurApiDiagGetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t *fla
 /** Read the USB HID keyboard configuration and state.
  *
  * In keyboard mode a module connected by USB reads tags by itself and types them to the USB
- * host as key strokes. Only a NUR3 module connected by USB has the keyboard: other modules and
- * firmware without the feature answer NUR_ERROR_INVALID_COMMAND.
+ * host as key strokes. The Stix and FR1 readers have the keyboard, and NUR3 modules for which
+ * it was enabled in production: other products and firmware without the feature answer
+ * NUR_ERROR_INVALID_COMMAND.
  *
  * The whole response is also in hNurApi->resp->hidconfig (struct NUR_CMD_HIDCONFIG_CFG_RESP).
  *

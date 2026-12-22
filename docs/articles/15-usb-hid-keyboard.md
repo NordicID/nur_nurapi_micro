@@ -7,8 +7,10 @@ switch off the mode at any time. The sample
 [10_hid_keyboard](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/10_hid_keyboard/hid_keyboard.c)
 shows and changes every setting.
 
-Only a NUR3 module connected by USB has the keyboard. Other modules, and firmware without the
-feature, answer `NUR_ERROR_INVALID_COMMAND` to the functions below; use that to detect it.
+Keyboard mode exists in the Stix and FR1 readers, and in NUR3 modules for which it was enabled
+in production. A module built into another device does not have it. Every other product, and
+firmware without the feature, answers `NUR_ERROR_INVALID_COMMAND` to the functions below; use
+that to detect it.
 
 ## Steps
 
@@ -116,6 +118,12 @@ A single read (`NUR_HID_LEDACTION_SINGLE`, or a GPIO input that scans a single t
 until a round finds a tag, for at most the scan single trigger timeout of the module setup,
 and types the strongest tag. An inventory read types every tag once and ends when no new tag
 has been typed for the inventory trigger timeout of the module setup.
+
+The module remembers the tags it has typed in its tag buffer, the one `NurApiInventory()` fills
+and `NurApiFetchTags()` reads. It takes the buffer when it has a tag to remember: tags left there
+by an earlier inventory are removed at that moment, and the tags typed stay in the buffer until
+`NurApiClearTags()`. A single read does not use the buffer. So with keyboard mode on, fetch the
+tags right after an inventory, and clear the buffer before one.
 
 ## A host using this API has priority
 

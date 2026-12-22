@@ -26,8 +26,8 @@
  *          - A new mode takes effect when the module restarts (--restart). The module then has
  *            another USB identity and its serial port gets another name: find the port again.
  *          - The keyboard types into whatever has the keyboard focus on the USB host.
- *          - Only a NUR3 module connected by USB has the keyboard; others answer
- *            NUR_ERROR_INVALID_COMMAND.
+ *          - The Stix and FR1 readers have the keyboard, and NUR3 modules for which it was
+ *            enabled in production; others answer NUR_ERROR_INVALID_COMMAND.
  * Memory:  NurApiHidSetConfig sends only the members up to the last one named in the field
  *          mask; the format string needs up to NUR_HID_FORMAT_MAX_LEN + 1 bytes.
  * Usage:   example_hid_keyboard --port COM7                                  (show settings)
