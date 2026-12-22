@@ -121,9 +121,9 @@ has been typed for the inventory trigger timeout of the module setup.
 
 The module remembers the tags it has typed in its tag buffer, the one `NurApiInventory()` fills
 and `NurApiFetchTags()` reads. It takes the buffer when it has a tag to remember: tags left there
-by an earlier inventory are removed at that moment, and the tags typed stay in the buffer until
-`NurApiClearTags()`. A single read does not use the buffer. So with keyboard mode on, fetch the
-tags right after an inventory, and clear the buffer before one.
+by an earlier inventory are removed at that moment. The tags typed are removed again when your
+application sends a command, so it never fetches them. A single read does not use the buffer. So
+with keyboard mode on, fetch the tags right after an inventory.
 
 ## A host using this API has priority
 
