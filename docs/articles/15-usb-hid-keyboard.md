@@ -81,10 +81,13 @@ characters than the module means. The layouts follow those of Windows. Check the
 
 - `NUR_HID_OPTION_NUMPAD_DIGITS` types the digits with the numeric keypad keys, which give the
   same digit in every layout. If Num Lock is off in the host, the module presses Num Lock
-  before the first digit and again when everything has been typed.
-- `NUR_HID_OPTION_CAPSLOCK_COMP` (on by default) keeps the letter case right while Caps Lock is
-  on in the host. In a layout where Caps Lock also changes other keys, such as the digit row of
-  the French layout in Windows, use `NUR_HID_OPTION_NUMPAD_DIGITS` as well.
+  before the first digit and again when everything has been typed. A host without Num Lock
+  gets the digits from the main keys after the first attempt.
+- `NUR_HID_OPTION_CAPSLOCK_COMP` (on by default) types the same characters while Caps Lock is
+  on in the host: it covers the letters, and in the German and French layouts also the digits
+  and the other keys that Caps Lock changes in Windows. A host that applies Caps Lock to the
+  letters only gets wrong digits in those two layouts while Caps Lock is on; use
+  `NUR_HID_OPTION_NUMPAD_DIGITS` there.
 - `NUR_HID_OPTION_UPPERCASE_HEX` (on by default) types the hexadecimal digits A-F in upper
   case.
 
