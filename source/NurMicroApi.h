@@ -1945,7 +1945,8 @@ int NURAPICONV NurApiHidGetFormat(struct NUR_API_HANDLE *hNurApi, char *format, 
 /** Set the USB HID keyboard format string: what is typed for each tag.
  *
  * The string is literal text (characters 0x20..0x7E) with tokens in braces: {EPC}, {ASCIIEPC},
- * {PC}, {RSSI}, {ANT}, {FREQ}, {TAB}, {ENTER}, {CR} and {LF}. The default is "{EPC}{ENTER}".
+ * {PC}, {RSSI}, {ANT}, {FREQ}, {TAB}, {ENTER}, {CR}, {LF}, and one of {READ:bank,address,words}
+ * or {ASCIIREAD:bank,address,words} for tag memory. The default is "{EPC}{ENTER}".
  * The module stores the string in its non-volatile memory at once: it survives a restart, and
  * each call writes flash.
  *

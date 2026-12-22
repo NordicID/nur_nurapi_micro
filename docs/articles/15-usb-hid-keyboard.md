@@ -62,12 +62,31 @@ or an empty string restores it.
 | `{RSSI}` | The RSSI in dBm, as a signed decimal number |
 | `{ANT}` | The antenna number, starting from 0 |
 | `{FREQ}` | The frequency in kHz |
+| `{READ:bank,address,words}` | Tag memory, read together with the EPC, as hexadecimal digits: `bank` 0..3 (`NUR_BANK_PASSWD`, `NUR_BANK_EPC`, `NUR_BANK_TID`, `NUR_BANK_USER`), `address` the first word, `words` 1..32 |
+| `{ASCIIREAD:bank,address,words}` | The same memory as characters; bytes outside `0x21`..`0x7E` are left out |
 | `{TAB}` | The Tab key |
 | `{ENTER}`, `{CR}`, `{LF}` | The Enter key |
 
-An opening brace always starts a token, so it cannot be typed as text. With
-`NUR_HID_OPTION_UPPERCASE_HEX` (on by default) the hexadecimal digits A-F are typed in upper
-case.
+An opening brace always starts a token, so it cannot be typed as text. A format string may
+contain one `{READ}` or `{ASCIIREAD}` token; the module then reads that memory from every tag
+in the same read round. This does not use or change the inventory read configuration
+(`NurApiSetInventoryReadConfig()`).
+
+## Layout and options
+
+A keyboard sends key positions, and the host turns them into characters with its own keyboard
+layout. Set `layout` (`NUR_HID_LAYOUT_*`) to the layout the host uses, or the host shows other
+characters than the module means. The layouts follow those of Windows. Check the result with
+`NurApiHidTest()`.
+
+- `NUR_HID_OPTION_NUMPAD_DIGITS` types the digits with the numeric keypad keys, which give the
+  same digit in every layout. If Num Lock is off in the host, the module presses Num Lock
+  before the first digit and again when everything has been typed.
+- `NUR_HID_OPTION_CAPSLOCK_COMP` (on by default) keeps the letter case right while Caps Lock is
+  on in the host. In a layout where Caps Lock also changes other keys, such as the digit row of
+  the French layout in Windows, use `NUR_HID_OPTION_NUMPAD_DIGITS` as well.
+- `NUR_HID_OPTION_UPPERCASE_HEX` (on by default) types the hexadecimal digits A-F in upper
+  case.
 
 Keys are sent one at a time, with a pause of `keyDelayMs` after each. Raise it when the host
 loses keys; lower it for speed. At the default 10 ms a 96-bit EPC with Enter takes about 0.3 s,
@@ -94,10 +113,6 @@ A single read (`NUR_HID_LEDACTION_SINGLE`, or a GPIO input that scans a single t
 until a round finds a tag, for at most the scan single trigger timeout of the module setup,
 and types the strongest tag. An inventory read types every tag once and ends when no new tag
 has been typed for the inventory trigger timeout of the module setup.
-
-In the current module firmware `NUR_HID_LAYOUT_US` is the only layout the module accepts, and
-the `NUR_HID_OPTION_NUMPAD_DIGITS` and `NUR_HID_OPTION_CAPSLOCK_COMP` options are stored but
-not used.
 
 ## A host using this API has priority
 
