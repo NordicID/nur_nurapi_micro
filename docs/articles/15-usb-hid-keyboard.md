@@ -1,0 +1,100 @@
+# USB HID Keyboard
+
+In keyboard mode a module connected by USB reads tags by itself and types them to the USB host
+as key strokes. Any program with a text field then receives tags without RFID code. The module
+is a serial port and a keyboard at the same time, so this API keeps working and can change or
+switch off the mode at any time. The sample
+[10_hid_keyboard](https://github.com/NordicID/nur_nurapi_micro/blob/master/examples/10_hid_keyboard/hid_keyboard.c)
+shows and changes every setting.
+
+Only a NUR3 module connected by USB has the keyboard. Other modules, and firmware without the
+feature, answer `NUR_ERROR_INVALID_COMMAND` to the functions below; use that to detect it.
+
+## Steps
+
+```c
+struct NUR_HID_CONFIG cfg;
+uint8_t state;
+
+rc = NurApiHidGetConfig(hApi, &cfg, NULL, &state);
+if (rc == NUR_ERROR_INVALID_COMMAND) {
+    /* no USB keyboard in this module or firmware */
+}
+
+cfg.mode = NUR_HID_MODE_KEYBOARD;
+cfg.keyDelayMs = 20;
+rc = NurApiHidSetConfig(hApi, NUR_HID_FIELD_MODE | NUR_HID_FIELD_KEYDELAY, &cfg);
+
+rc = NurApiHidSetFormat(hApi, "{EPC}{TAB}{RSSI}{ENTER}");
+
+NurApiModuleRestart(hApi);      /* the new mode takes effect; the serial port name changes */
+```
+
+`NurApiHidSetConfig()` changes only the members named in the field mask (`NUR_HID_FIELD_*`),
+so a `struct NUR_HID_CONFIG` filled only in those members is enough. The module stores every
+change in its non-volatile memory at once; there is nothing to save afterwards, and each call
+writes flash.
+
+## Mode and USB identity
+
+The module chooses its USB identity when it starts: a serial port alone, or a serial port and a
+keyboard. A new `mode` therefore takes effect at the next restart, for example with
+`NurApiModuleRestart()`. All other members are used at once.
+
+The two identities have different USB product IDs (`0x0112` without and `0x0911` with the
+keyboard), so the operating system gives the serial port another name after the change: close
+the port and find it again. `NUR_HID_STATE_USB_KEYBOARD` in the state tells which identity is
+in use now, and `NUR_HID_STATE_READY` that the USB host has taken the keyboard into use. The
+bootloader always uses the identity without the keyboard, see
+[Firmware Update](13-firmware-update.md#switching-modes).
+
+## What is typed
+
+Each tag is typed as one line built from the format string: literal text (characters `0x20` to
+`0x7E`) with tokens in braces. The default is `{EPC}{ENTER}`. `NurApiHidSetFormat()` with `NULL`
+or an empty string restores it.
+
+| Token | Typed as |
+|---|---|
+| `{EPC}` | The EPC as hexadecimal digits, without separators |
+| `{ASCIIEPC}` | The EPC bytes as characters; bytes outside `0x21`..`0x7E` are left out |
+| `{PC}` | The PC word as four hexadecimal digits |
+| `{RSSI}` | The RSSI in dBm, as a signed decimal number |
+| `{ANT}` | The antenna number, starting from 0 |
+| `{FREQ}` | The frequency in kHz |
+| `{TAB}` | The Tab key |
+| `{ENTER}`, `{CR}`, `{LF}` | The Enter key |
+
+An opening brace always starts a token, so it cannot be typed as text. With
+`NUR_HID_OPTION_UPPERCASE_HEX` (on by default) the hexadecimal digits A-F are typed in upper
+case.
+
+Keys are sent one at a time, with a pause of `keyDelayMs` after each. Raise it when the host
+loses keys; lower it for speed. At the default 10 ms a 96-bit EPC with Enter takes about 0.3 s,
+so the keyboard suits a few tags at a time, not a large tag population.
+
+## Reading
+
+With `NUR_HID_TRIGGER_AUTO` the module reads all the time, with the stored module setup (TX
+level, region, antennas, session, Q: see [Module Setup](07-module-setup.md)). A tag is typed
+once when it is found. It is typed again only after it has been out of the field for
+`holdOffMs`. After a read round that found nothing the module pauses for `autoIntervalMs`.
+
+In the current module firmware `NUR_HID_TRIGGER_AUTO` is the only trigger that reads, and
+`NUR_HID_LAYOUT_US` the only layout: the module rejects other layouts and stores, but does not
+use, the other triggers, the lock key members and the `NUR_HID_OPTION_NUMPAD_DIGITS` and
+`NUR_HID_OPTION_CAPSLOCK_COMP` options.
+
+## A host using this API has priority
+
+Any command sent with this API stops the reading, drops the keys not typed yet and sets
+`NUR_HID_STATE_PAUSED`. Typing resumes when no command has arrived for `hostQuietMs`. An open
+serial port alone does not pause the keyboard.
+
+## Testing
+
+`NurApiHidTest()` types a text, or with `NULL` the format string filled with a sample tag. Use
+it to check that the host's keyboard layout gives the characters you expect. The keys go to
+whatever has the keyboard focus on the USB host. The function returns `NUR_ERROR_NOT_READY`
+when the host does not have the keyboard in use, which is always the case before the restart
+that makes the keyboard mode take effect.

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- USB HID keyboard mode of NUR3 modules connected by USB, in which the module reads tags by
+  itself and types them to the USB host as key strokes: `NurApiHidGetConfig()`,
+  `NurApiHidSetConfig()`, `NurApiHidGetFormat()`, `NurApiHidSetFormat()` and `NurApiHidTest()`,
+  the `NUR_HID_*` constants, the sample `10_hid_keyboard` and a guide chapter. Modules and
+  firmware without the feature answer `NUR_ERROR_INVALID_COMMAND`.
+
 ## [1.0.0] - 2026-12-04
 
 ### Added

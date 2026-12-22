@@ -83,6 +83,7 @@ enum {
 	NUR_CMD_CUSTOMHOP,
 	NUR_CMD_CUSTOMHOP_EX,
 	NUR_CMD_DIAG,
+	NUR_CMD_HIDCONFIG,
 	NUR_CTL_LAST
 };
 
@@ -91,6 +92,15 @@ enum {
     NUR_CMD_DIAG_GETREPORT = 1,
     NUR_CMD_DIAG_CFG,
     NUR_CMD_DIAG_LAST
+};
+
+/* NUR_CMD_HIDCONFIG sub commands */
+enum {
+	NUR_CMD_HIDCONFIG_CFG = 1,
+	NUR_CMD_HIDCONFIG_GETFORMAT,
+	NUR_CMD_HIDCONFIG_SETFORMAT,
+	NUR_CMD_HIDCONFIG_TEST,
+	NUR_CMD_HIDCONFIG_LAST
 };
 
 /**
@@ -856,6 +866,29 @@ struct NUR_CMD_DIAG_PARAMS
     } u;
 } NUR_PACKED;
 
+/** USB HID keyboard configuration, see NurApiHidGetConfig() and NurApiHidSetConfig(). The members are in the order of the NUR_HID_FIELD_* bits. */
+struct NUR_HID_CONFIG
+{
+	uint8_t mode;	/**< NUR_HID_MODE_*. A change takes effect when the module restarts. */
+	uint8_t triggers;	/**< NUR_HID_TRIGGER_* bits: what starts reading. */
+	uint8_t layout;	/**< NUR_HID_LAYOUT_*: the keyboard layout the host uses. */
+	uint8_t options;	/**< NUR_HID_OPTION_* bits. */
+	uint8_t keyDelayMs;	/**< Pause after each key in milliseconds. */
+	uint8_t ledKey;	/**< NUR_HID_LEDKEY_*: the lock key of the NUR_HID_TRIGGER_LED trigger. */
+	uint8_t ledAction;	/**< NUR_HID_LEDACTION_*: what the NUR_HID_TRIGGER_LED trigger starts. */
+	uint16_t holdOffMs;	/**< Time in ms a tag must be out of the field before it is typed again. */
+	uint16_t hostQuietMs;	/**< Time in ms without NUR commands before typing resumes; at least NUR_HID_HOSTQUIET_MIN. */
+	uint16_t autoIntervalMs;	/**< Pause in ms after a read round that found no tag, with NUR_HID_TRIGGER_AUTO. */
+} NUR_PACKED;
+
+/** Response of NurApiHidGetConfig() and NurApiHidSetConfig(). */
+struct NUR_CMD_HIDCONFIG_CFG_RESP
+{
+	uint32_t fieldMask;	/**< NUR_HID_FIELD_* bits of the fields the module firmware has. */
+	uint8_t state;	/**< NUR_HID_STATE_* bits. */
+	struct NUR_HID_CONFIG cfg;	/**< Configuration in use. */
+} NUR_PACKED;
+
 /**
  * Diagnostics report data.
  * @sa NurApiDiagGetReport
@@ -1261,6 +1294,7 @@ struct NUR_CMD_RESP
 		struct NUR_TUNEEVENT_DATA			tuneeventdata;	/**< NUR_NOTIFY_AUTOTUNE notification. */
 		struct NUR_CMD_PERMALOCK_RD_RESP	permalock;	/**< NurApiPermalock() when reading. */
 		struct NUR_CMD_DIAG_REPORT_RESP     diagreport;	/**< NUR_NOTIFY_DIAG notification; NurApiDiagGetReport() copies it. */
+		struct NUR_CMD_HIDCONFIG_CFG_RESP	hidconfig;	/**< NurApiHidGetConfig(), NurApiHidSetConfig(). */
 		struct NUR_GEN2X_CONFIG gen2x;	/**< NurApiGetGen2XConfig(). */
 
 		uint8_t rawdata[1];	/**< Payload bytes, hNurApi->respLen of them. */

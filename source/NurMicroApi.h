@@ -818,6 +818,110 @@ enum NUR_DIAG_REPORT_FLAGS
     NUR_DIAG_REPORT_LOWVOLT = (1<<3),   /**< Set in NUR_CMD_DIAG_CFG_PARAMS.flags if low voltage is detected. All RF operations will fail with error NUR_ERROR_LOW_VOLTAGE in this stage. */
 };
 
+/** Maximum length of the USB HID keyboard format string in characters, see NurApiHidSetFormat(). */
+#define NUR_HID_FORMAT_MAX_LEN	128
+/** Maximum length of the text of NurApiHidTest() in characters. */
+#define NUR_HID_TEST_MAX_LEN	32
+/** Shortest hostQuietMs the module accepts, in milliseconds. */
+#define NUR_HID_HOSTQUIET_MIN	500
+
+/**
+ * USB HID keyboard mode, NUR_HID_CONFIG.mode.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_MODE
+{
+	NUR_HID_MODE_OFF = 0,		/**< The module is a USB serial port only. */
+	NUR_HID_MODE_KEYBOARD,		/**< The module is a USB serial port and a USB keyboard that types the tags it reads. */
+};
+
+/**
+ * What starts reading in USB HID keyboard mode, NUR_HID_CONFIG.triggers. Bits can be combined.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_TRIGGER
+{
+	NUR_HID_TRIGGER_AUTO = (1<<0),	/**< Read all the time. */
+	NUR_HID_TRIGGER_GPIO = (1<<1),	/**< Read when a GPIO or sensor input configured to scan a single tag or to inventory fires. */
+	NUR_HID_TRIGGER_LED = (1<<2),	/**< Read when the lock key is pressed twice on the host keyboard. */
+};
+
+/**
+ * Keyboard layout the host uses, NUR_HID_CONFIG.layout.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_LAYOUT
+{
+	NUR_HID_LAYOUT_US = 0,		/**< United States. */
+	NUR_HID_LAYOUT_DE,			/**< Germany. */
+	NUR_HID_LAYOUT_FR,			/**< France. */
+	NUR_HID_LAYOUT_UK,			/**< United Kingdom. */
+	NUR_HID_LAYOUT_NORDIC,		/**< Finland and Sweden. */
+};
+
+/**
+ * USB HID keyboard output options, NUR_HID_CONFIG.options.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_OPTION
+{
+	NUR_HID_OPTION_NUMPAD_DIGITS = (1<<0),	/**< Type digits with the numeric keypad keys. */
+	NUR_HID_OPTION_CAPSLOCK_COMP = (1<<1),	/**< Type the right letter case also when Caps Lock is on in the host. */
+	NUR_HID_OPTION_UPPERCASE_HEX = (1<<2),	/**< Type the hexadecimal digits A-F in upper case. */
+};
+
+/**
+ * Lock key of the host keyboard used as a trigger, NUR_HID_CONFIG.ledKey.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_LEDKEY
+{
+	NUR_HID_LEDKEY_NUMLOCK = 0,		/**< Num Lock. */
+	NUR_HID_LEDKEY_CAPSLOCK,		/**< Caps Lock. */
+	NUR_HID_LEDKEY_SCROLLLOCK,		/**< Scroll Lock. */
+};
+
+/**
+ * What the lock key trigger starts, NUR_HID_CONFIG.ledAction.
+ * @sa NurApiHidSetConfig
+ */
+enum NUR_HID_LEDACTION
+{
+	NUR_HID_LEDACTION_SINGLE = 0,	/**< Read and type the strongest tag. */
+	NUR_HID_LEDACTION_INVENTORY,	/**< Read and type every new tag until none is found. */
+};
+
+/**
+ * Field mask bits of NurApiHidSetConfig(), in the order of the NUR_HID_CONFIG members.
+ * @sa NurApiHidSetConfig
+ * @sa NurApiHidGetConfig
+ */
+enum NUR_HID_FIELD
+{
+	NUR_HID_FIELD_MODE = (1<<0),			/**< mode */
+	NUR_HID_FIELD_TRIGGERS = (1<<1),		/**< triggers */
+	NUR_HID_FIELD_LAYOUT = (1<<2),			/**< layout */
+	NUR_HID_FIELD_OPTIONS = (1<<3),			/**< options */
+	NUR_HID_FIELD_KEYDELAY = (1<<4),		/**< keyDelayMs */
+	NUR_HID_FIELD_LEDKEY = (1<<5),			/**< ledKey */
+	NUR_HID_FIELD_LEDACTION = (1<<6),		/**< ledAction */
+	NUR_HID_FIELD_HOLDOFF = (1<<7),			/**< holdOffMs */
+	NUR_HID_FIELD_HOSTQUIET = (1<<8),		/**< hostQuietMs */
+	NUR_HID_FIELD_AUTOINTERVAL = (1<<9),	/**< autoIntervalMs */
+	NUR_HID_FIELD_ALL = 0x3FF				/**< All fields. */
+};
+
+/**
+ * USB HID keyboard state bits, NUR_CMD_HIDCONFIG_CFG_RESP.state.
+ * @sa NurApiHidGetConfig
+ */
+enum NUR_HID_STATE
+{
+	NUR_HID_STATE_USB_KEYBOARD = (1<<0),	/**< The module presents a keyboard to the USB host since its last start. */
+	NUR_HID_STATE_READY = (1<<1),			/**< The USB host has taken the keyboard into use. */
+	NUR_HID_STATE_PAUSED = (1<<2),			/**< Typing is paused because a host uses the NUR protocol. */
+};
+
 /**
  * Gen2X control flags.
  * @sa struct NUR_GEN2X_CONFIG
@@ -1781,6 +1885,95 @@ int NURAPICONV NurApiDiagSetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t flag
  * @sa NurApiDiagSetConfig()
  */
 int NURAPICONV NurApiDiagGetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t *flags, uint32_t *interval);
+
+// --- USB HID keyboard ---
+
+/** Read the USB HID keyboard configuration and state.
+ *
+ * In keyboard mode a module connected by USB reads tags by itself and types them to the USB
+ * host as key strokes. Only a NUR3 module connected by USB has the keyboard: other modules and
+ * firmware without the feature answer NUR_ERROR_INVALID_COMMAND.
+ *
+ * The whole response is also in hNurApi->resp->hidconfig (struct NUR_CMD_HIDCONFIG_CFG_RESP).
+ *
+ * @param hNurApi   Handle with transport and buffers set up.
+ * @param config    Receives the configuration; may be NULL.
+ * @param fieldMask Receives the NUR_HID_FIELD_* bits of the fields the module firmware has;
+ *                  may be NULL.
+ * @param state     Receives the NUR_HID_STATE_* bits; may be NULL.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_COMMAND if the module has no USB keyboard,
+ *         NUR_ERROR_INVALID_LENGTH if the response is too short, or another NUR_ERROR_* code.
+ * @sa NurApiHidSetConfig(), NurApiHidGetFormat()
+ */
+int NURAPICONV NurApiHidGetConfig(struct NUR_API_HANDLE *hNurApi, struct NUR_HID_CONFIG *config, uint32_t *fieldMask, uint8_t *state);
+
+/** Change the USB HID keyboard configuration.
+ *
+ * Only the members named in fieldMask are changed; the others are not read by the module. The
+ * module stores the change in its non-volatile memory at once: it survives a restart, and each
+ * call writes flash. All members except mode are used at once.
+ *
+ * A new mode takes effect when the module restarts (NurApiModuleRestart()). The module then
+ * has another USB identity, so its serial port gets another name: close the port and find it
+ * again. NUR_HID_STATE_USB_KEYBOARD tells which identity is in use.
+ *
+ * The configuration in use after the change is in hNurApi->resp->hidconfig
+ * (struct NUR_CMD_HIDCONFIG_CFG_RESP).
+ *
+ * @param hNurApi   Handle with transport and buffers set up.
+ * @param fieldMask NUR_HID_FIELD_* bits of the members to change.
+ * @param config    The new values. Members not named in fieldMask are ignored.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if fieldMask is 0 or has an unknown bit or
+ *         the module rejects a value, NUR_ERROR_INVALID_COMMAND if the module has no USB
+ *         keyboard, or another NUR_ERROR_* code.
+ * @sa NurApiHidGetConfig(), NurApiHidSetFormat()
+ */
+int NURAPICONV NurApiHidSetConfig(struct NUR_API_HANDLE *hNurApi, uint32_t fieldMask, const struct NUR_HID_CONFIG *config);
+
+/** Read the USB HID keyboard format string.
+ *
+ * @param hNurApi    Handle with transport and buffers set up.
+ * @param format     Receives the format string, zero-terminated.
+ * @param formatSize Size of format in bytes; NUR_HID_FORMAT_MAX_LEN + 1 always fits.
+ * @return NUR_SUCCESS, NUR_ERROR_BUFFER_TOO_SMALL if formatSize is too small for the string and
+ *         its terminator, NUR_ERROR_INVALID_COMMAND if the module has no USB keyboard, or another
+ *         NUR_ERROR_* code.
+ * @sa NurApiHidSetFormat()
+ */
+int NURAPICONV NurApiHidGetFormat(struct NUR_API_HANDLE *hNurApi, char *format, uint32_t formatSize);
+
+/** Set the USB HID keyboard format string: what is typed for each tag.
+ *
+ * The string is literal text (characters 0x20..0x7E) with tokens in braces: {EPC}, {ASCIIEPC},
+ * {PC}, {RSSI}, {ANT}, {FREQ}, {TAB}, {ENTER}, {CR} and {LF}. The default is "{EPC}{ENTER}".
+ * The module stores the string in its non-volatile memory at once: it survives a restart, and
+ * each call writes flash.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param format  Zero-terminated format string of at most NUR_HID_FORMAT_MAX_LEN characters.
+ *                NULL or an empty string restores the default.
+ * @return NUR_SUCCESS, NUR_ERROR_INVALID_PARAMETER if the string is too long or the module
+ *         rejects it (unknown token, character outside 0x20..0x7E), NUR_ERROR_INVALID_COMMAND
+ *         if the module has no USB keyboard, or another NUR_ERROR_* code.
+ * @sa NurApiHidGetFormat(), NurApiHidTest()
+ */
+int NURAPICONV NurApiHidSetFormat(struct NUR_API_HANDLE *hNurApi, const char *format);
+
+/** Make the module type a text on its USB keyboard, to check the keyboard and its layout.
+ *
+ * The keys go to whatever has the keyboard focus on the USB host. The function returns when
+ * the text is queued, not when it has been typed.
+ *
+ * @param hNurApi Handle with transport and buffers set up.
+ * @param text    Zero-terminated text of at most NUR_HID_TEST_MAX_LEN characters 0x20..0x7E.
+ *                NULL or an empty string types the format string filled with a sample tag.
+ * @return NUR_SUCCESS, NUR_ERROR_NOT_READY if the USB host does not have the keyboard in use
+ *         (see NUR_HID_STATE_READY) or the previous text is still being typed,
+ *         NUR_ERROR_INVALID_PARAMETER if the text is too long or the module rejects a character,
+ *         NUR_ERROR_INVALID_COMMAND if the module has no USB keyboard, or another NUR_ERROR_* code.
+ * @sa NurApiHidGetConfig(), NurApiHidSetFormat()
+ */
+int NURAPICONV NurApiHidTest(struct NUR_API_HANDLE *hNurApi, const char *text);
 
 // --- Firmware update ---
 
